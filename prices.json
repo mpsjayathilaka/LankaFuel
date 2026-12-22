@@ -1,0 +1,11 @@
+{
+  "updatedAt": "Dec 2026",
+  "brands": {
+    "Ceypetco": { "p92": 394, "p95": 490, "lad": 397, "lsd": 543, "lk": 285 },
+    "Lanka IOC": { "p92": 414, "p95": 490, "lad": 397, "lsd": 543, "lk": null },
+    "Sinopec": { "p92": 414, "p95": 490, "lad": 397, "lsd": 570, "lk": null },
+    "Shell / RM Parks": { "p92": 414, "p95": 490, "lad": 397, "lsd": 543, "lk": null },
+    "LAUGFS": { "p92": 394, "p95": 490, "lad": 397, "lsd": 543, "lk": null },
+    "Other": { "p92": 394, "p95": 490, "lad": 397, "lsd": 543, "lk": 285 }
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "name": "LankaFuel + EV — Sri Lanka Fuel & Charging Map",
+  "short_name": "LankaFuel",
+  "description": "Sri Lanka fuel sheds (997), EV charging stations (67), live fuel prices, fill-up calculator, and on-device Fuel Pass QR vault.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#0f172a",
+  "orientation": "portrait-primary"
+}
