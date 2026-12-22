@@ -1,0 +1,1064 @@
+<!DOCTYPE html>
+<html lang="si">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="LankaFuel" />
+  <link rel="manifest" href="manifest.json" />
+  <title>LankaFuel + EV — Sri Lanka Fuel & Charging App</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --safe-b: env(safe-area-inset-bottom, 0px);
+    }
+    * { -webkit-tap-highlight-color: transparent; }
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: #f1f5f9;
+      color: #0f172a;
+      margin: 0;
+      overscroll-behavior: none;
+    }
+    .leaflet-container { font-family: 'Inter', system-ui, sans-serif; z-index: 1; }
+    .leaflet-bottom.leaflet-right { bottom: 72px; right: 4px; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    .glass-bar {
+      background: rgba(15, 23, 42, 0.94);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+    }
+    .glass-light {
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+    }
+    .fuel-pin {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 9999px;
+      color: #fff;
+      font-weight: 800;
+      font-size: 9.5px;
+      border: 2.5px solid #ffffff;
+      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.32);
+      transition: transform 0.15s ease;
+    }
+    .fuel-pin:hover { transform: scale(1.18); }
+    @keyframes pulse-soft {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.18); opacity: 0.65; }
+    }
+    .live-dot { animation: pulse-soft 1.8s infinite; }
+    .bottom-nav {
+      padding-bottom: max(0.45rem, var(--safe-b));
+    }
+    .nav-btn.active { color: #0f172a; }
+    .nav-btn.active .nav-icon-wrap { background: #e2e8f0; color: #0f172a; }
+    .tab-view { display: none; }
+    .tab-view.active { display: flex; }
+  </style>
+</head>
+<body class="h-[100dvh] flex flex-col overflow-hidden bg-slate-100">
+
+  <!-- Sleek Mobile App Top Header -->
+  <header class="glass-bar text-white z-30 shrink-0 shadow-lg">
+    <div class="max-w-7xl mx-auto px-3.5 py-2.5 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-9 h-9 rounded-2xl bg-gradient-to-br from-rose-500 via-orange-500 to-amber-400 flex items-center justify-center shadow-lg shrink-0">
+          <i data-lucide="fuel" class="w-5 h-5 text-white"></i>
+        </div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-1.5">
+            <h1 class="text-[15px] font-extrabold tracking-tight leading-none">LankaFuel</h1>
+            <span class="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 leading-none">+ EV</span>
+          </div>
+          <p class="text-[10px] text-slate-300 truncate mt-0.5" id="headerSubtitle">997 Fuel • 67 EV • No Login</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button id="btnPinMode" title="Map එකේ tap කරලා ඔබේ තැන දාන්න" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-sky-300 transition">
+          <i data-lucide="map-pin" class="w-3.5 h-3.5"></i>
+          <span class="hidden sm:inline">Pin</span>
+        </button>
+        <button id="btnGps" title="Near Me (GPS)" class="inline-flex items-center gap-1 px-2.5 sm:px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white shadow transition">
+          <i data-lucide="crosshair" class="w-3.5 h-3.5"></i>
+          <span>Near Me</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Compact Price Strip -->
+    <div class="border-t border-white/10 bg-slate-950/60">
+      <div class="max-w-7xl mx-auto px-3 py-1.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+        <div id="fuelTypeChips" class="flex items-center gap-1 shrink-0"></div>
+        <div class="h-3.5 w-px bg-slate-700 mx-1 shrink-0"></div>
+        <div id="cheapestTicker" class="flex items-center gap-1.5 shrink-0 text-[10.5px]"></div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main App Body (Multi-Tab Native App Experience) -->
+  <main class="flex-1 relative overflow-hidden">
+
+    <!-- TAB 1: MAP VIEW -->
+    <section id="view-map" class="tab-view active flex-col h-full w-full relative">
+      <!-- Floating Top Search & Brand Filter Overlay -->
+      <div class="absolute top-2.5 left-2.5 right-2.5 z-[400] max-w-3xl mx-auto flex flex-col gap-2 pointer-events-none">
+        <div class="glass-light rounded-2xl shadow-lg border border-slate-200/80 p-1.5 flex items-center gap-1.5 pointer-events-auto">
+          <div class="relative flex-1 min-w-0">
+            <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2"></i>
+            <input id="searchInput" type="text" placeholder="Shed / EV / නගරය සොයන්න..." class="w-full pl-8 pr-2 py-1.5 text-xs font-medium bg-transparent focus:outline-none text-slate-900 placeholder:text-slate-400" />
+          </div>
+          <select id="citySelect" class="max-w-[132px] sm:max-w-[155px] px-2 py-1.5 text-[11px] font-bold rounded-xl bg-slate-100 text-slate-800 border border-slate-200 focus:outline-none truncate"></select>
+        </div>
+
+        <div id="brandChips" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pointer-events-auto pb-0.5"></div>
+      </div>
+
+      <!-- Full-Height Interactive Map -->
+      <div id="map" class="w-full h-full"></div>
+
+      <!-- Bottom-Left Count + Status Chip -->
+      <div class="absolute bottom-4 left-3 z-[400] glass-bar text-white rounded-full px-3 py-1.5 shadow-lg flex items-center gap-2 text-[11px] font-bold">
+        <span class="w-2 h-2 rounded-full bg-emerald-400 live-dot"></span>
+        <span id="mapCountLabel">1,064</span>
+        <span class="text-slate-400 font-medium hidden sm:inline">•</span>
+        <span id="mapLocationLabel" class="text-slate-300 font-medium hidden sm:inline">All Sri Lanka</span>
+      </div>
+
+      <!-- Floating Action Button (+ Add Missing Shed / EV) -->
+      <button id="btnAddSpot" class="absolute bottom-4 right-3 z-[400] inline-flex items-center gap-1.5 px-4 py-3 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-extrabold text-xs shadow-xl border-2 border-white transition active:scale-95">
+        <i data-lucide="plus" class="w-4 h-4 stroke-[3]"></i>
+        <span>Add Shed / EV</span>
+      </button>
+    </section>
+
+    <!-- TAB 2: NEARBY LIST VIEW -->
+    <section id="view-list" class="tab-view flex-col h-full w-full bg-slate-50 overflow-hidden">
+      <div class="max-w-3xl w-full mx-auto px-3.5 pt-3 pb-2 flex items-center justify-between gap-2 shrink-0">
+        <div>
+          <h2 class="text-base font-extrabold text-slate-900">ළඟම ස්ථාන (Nearby)</h2>
+          <p class="text-[11px] text-slate-500" id="listSubtext">Moratuwa සිට දුර අනුව පෙළගස්වා ඇත</p>
+        </div>
+        <button id="btnListRefreshGps" class="px-3 py-1.5 rounded-xl bg-slate-900 text-white text-[11px] font-bold inline-flex items-center gap-1 shadow-sm">
+          <i data-lucide="navigation" class="w-3 h-3"></i>
+          <span>Sort</span>
+        </button>
+      </div>
+      <div class="max-w-3xl w-full mx-auto px-3.5 pb-2 shrink-0">
+        <input id="listSearchInput" type="text" placeholder="Filter by name, brand or town..." class="w-full px-3.5 py-2.5 text-xs font-medium rounded-xl bg-white border border-slate-200 shadow-sm focus:outline-none focus:ring-2 focus:ring-slate-900/15" />
+      </div>
+      <div id="stationList" class="flex-1 overflow-y-auto max-w-3xl w-full mx-auto px-3.5 pb-4 space-y-2.5"></div>
+    </section>
+
+    <!-- TAB 3: QR PASS VAULT VIEW -->
+    <section id="view-qr" class="tab-view flex-col h-full w-full bg-slate-50 overflow-y-auto">
+      <div class="max-w-xl w-full mx-auto px-3.5 py-4 space-y-4">
+        <div class="rounded-3xl bg-gradient-to-br from-violet-700 via-indigo-700 to-slate-900 text-white p-5 shadow-xl relative overflow-hidden">
+          <div class="relative z-10 flex items-start justify-between gap-3">
+            <div>
+              <span class="inline-flex items-center gap-1 text-[10px] font-bold bg-white/15 px-2 py-0.5 rounded-full mb-2">
+                <i data-lucide="shield-check" class="w-3 h-3 text-emerald-300"></i>
+                100% On-Device Private
+              </span>
+              <h2 class="text-lg font-extrabold leading-tight">My Fuel Pass QR</h2>
+              <p class="text-xs text-violet-100 mt-1">Shed එකට ගියාම එක tap එකකින් QR එක පෙන්නන්න.</p>
+            </div>
+            <div class="w-11 h-11 rounded-2xl bg-white/15 flex items-center justify-center shrink-0">
+              <i data-lucide="qr-code" class="w-6 h-6"></i>
+            </div>
+          </div>
+        </div>
+
+        <!-- Upload QR Card -->
+        <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 class="text-sm font-extrabold text-slate-900">Save කරපු QR Codes</h3>
+            <label for="qrFileInput" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs font-bold cursor-pointer shadow-sm transition active:scale-95">
+              <i data-lucide="upload" class="w-3.5 h-3.5"></i>
+              <span>+ QR Save</span>
+            </label>
+            <input id="qrFileInput" type="file" accept="image/*" class="hidden" />
+          </div>
+          <input id="qrLabelInput" type="text" placeholder="වාහනයේ නම / අංකය (උදා: Bike WP BXX-1234)" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-violet-500/20" />
+          <div id="savedQrContainer" class="space-y-2.5"></div>
+        </div>
+
+        <!-- Official Portal Links -->
+        <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 class="text-sm font-extrabold text-slate-900">නිල National Fuel Pass</h3>
+            <span class="text-[10px] font-bold bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded-full">fuelpass.gov.lk</span>
+          </div>
+          <p class="text-[11px] text-slate-600 leading-relaxed">ආරක්ෂාව සඳහා NIC, mobile number සහ OTP ඇතුළත් කරන්නේ නිල <strong>fuelpass.gov.lk</strong> වෙබ් අඩවියේ පමණි. QR එක download/screenshot කරලා උඩින් save කරගන්න.</p>
+          <div class="grid grid-cols-2 gap-2">
+            <a href="https://fuelpass.gov.lk/login" target="_blank" rel="noopener" class="text-center py-2.5 px-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs shadow-sm transition">Login / OTP ↗</a>
+            <a href="https://fuelpass.gov.lk/register" target="_blank" rel="noopener" class="text-center py-2.5 px-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-900 font-bold text-xs border border-slate-200 transition">Register ↗</a>
+          </div>
+          <a href="https://fuelpass.gov.lk/nv/login" target="_blank" rel="noopener" class="block text-center py-2 rounded-xl text-violet-700 bg-violet-50 hover:bg-violet-100 font-bold text-xs transition">Non-Vehicle Login ↗</a>
+        </div>
+
+        <!-- SMS Quota Balance Helper -->
+        <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-2.5">
+          <h3 class="text-sm font-extrabold text-slate-900">සතියේ ඉතිරි Quota (SMS)</h3>
+          <div class="flex gap-1.5">
+            <input id="smsVehicleInput" type="text" placeholder="WPCAA1234" class="flex-1 min-w-0 px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 font-mono font-bold uppercase text-xs" />
+            <button id="btnCopySms" type="button" class="px-3 py-2.5 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold text-xs shrink-0">Copy</button>
+            <a id="btnOpenSms" href="sms:0766220000?body=Fuel%20Bal%20" class="inline-flex items-center px-3.5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shrink-0">SMS</a>
+          </div>
+          <p class="text-[10.5px] text-slate-500">Send <code class="bg-slate-100 px-1 py-0.5 rounded font-bold">Fuel Bal WPCAA1234</code> → <code class="bg-slate-100 px-1 py-0.5 rounded font-bold">0766220000</code></p>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: PRICES VIEW -->
+    <section id="view-prices" class="tab-view flex-col h-full w-full bg-slate-50 overflow-y-auto">
+      <div class="max-w-2xl w-full mx-auto px-3.5 py-4 space-y-4">
+        <div class="flex items-center justify-between">
+          <div>
+            <h2 class="text-base font-extrabold text-slate-900">ඉන්ධන මිල පුවරුව (LKR/L)</h2>
+            <p class="text-[11px] text-slate-500">Ceypetco, Lanka IOC & Sinopec • <span id="priceUpdatedTag">Dec 2026</span></p>
+          </div>
+          <button id="btnResetPrices" class="text-[11px] font-bold text-slate-500 hover:text-rose-600 px-2.5 py-1 rounded-lg bg-white border border-slate-200">Reset</button>
+        </div>
+
+        <div class="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
+          <table class="w-full text-xs sm:text-sm text-left">
+            <thead class="bg-slate-900 text-white font-bold">
+              <tr>
+                <th class="px-3.5 py-3">වර්ගය</th>
+                <th class="px-3 py-3 text-rose-300">Ceypetco</th>
+                <th class="px-3 py-3 text-sky-300">IOC</th>
+                <th class="px-3 py-3 text-amber-300">Sinopec</th>
+              </tr>
+            </thead>
+            <tbody id="priceTableBody" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+
+        <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm">
+          <div class="flex items-center justify-between mb-2">
+            <h3 class="text-xs sm:text-sm font-extrabold text-slate-900">CEYPETCO Petrol 92 (2026 Trend)</h3>
+            <span class="text-[10px] font-bold bg-rose-50 text-rose-700 px-2 py-0.5 rounded-full">Official History</span>
+          </div>
+          <div class="relative h-56">
+            <canvas id="trendChart"></canvas>
+          </div>
+        </div>
+
+        <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-2.5">
+          <h3 class="text-xs sm:text-sm font-extrabold text-slate-900">Auto-Update JSON Feed (GitHub Ready)</h3>
+          <p class="text-[11px] text-slate-500">GitHub repo එකේ <code>prices.json</code> update කළාම app එකේ මිල ගණන් live වෙනස් කරන්න පුළුවන්. දැන් test කරලා බලන්න:</p>
+          <textarea id="jsonPriceInput" rows="5" class="w-full font-mono text-[11px] bg-slate-900 text-emerald-300 p-3 rounded-xl border border-slate-700 focus:outline-none"></textarea>
+          <button id="btnApplyJson" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold transition">
+            Apply Live Prices
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 5: CALCULATOR VIEW -->
+    <section id="view-calc" class="tab-view flex-col h-full w-full bg-slate-50 overflow-y-auto">
+      <div class="max-w-lg w-full mx-auto px-3.5 py-4 space-y-4">
+        <div>
+          <h2 class="text-base font-extrabold text-slate-900">ඉන්ධන ගණන් ගණකය</h2>
+          <p class="text-[11px] text-slate-500">ලීටර් ගණන හෝ මුදල අනුව Ceypetco, IOC සහ Sinopec සසඳන්න</p>
+        </div>
+
+        <div class="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-4">
+          <div class="grid grid-cols-2 gap-2 p-1 bg-slate-100 rounded-xl">
+            <button id="modeLitres" class="py-2 rounded-lg text-xs font-bold bg-slate-900 text-white shadow transition">ලීටර් → මුදල</button>
+            <button id="modeBudget" class="py-2 rounded-lg text-xs font-bold text-slate-700 transition">මුදල → ලීටර්</button>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="text-[11px] font-bold text-slate-600 block mb-1">ඉන්ධන වර්ගය</label>
+              <select id="calcFuel" class="w-full px-3 py-2.5 text-xs font-bold rounded-xl border border-slate-200 bg-slate-50"></select>
+            </div>
+            <div>
+              <label id="calcAmountLabel" class="text-[11px] font-bold text-slate-600 block mb-1">ලීටර් ගණන (L)</label>
+              <input id="calcAmount" type="number" min="1" step="0.5" value="10" class="w-full px-3 py-2 text-sm font-extrabold rounded-xl border border-slate-200 bg-slate-50" />
+            </div>
+          </div>
+          <div class="flex flex-wrap gap-1.5" id="calcQuickPicks"></div>
+          <div id="calcResults" class="space-y-2.5 pt-1"></div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Native-Style Bottom App Navigation Bar -->
+  <nav class="glass-light border-t border-slate-200 z-30 shrink-0 bottom-nav shadow-[0_-4px_20px_rgba(15,23,42,0.06)]">
+    <div class="max-w-lg mx-auto grid grid-cols-5 items-center pt-1.5 px-1">
+      <button data-tab="map" class="nav-btn active flex flex-col items-center gap-0.5 py-1 text-slate-500 transition">
+        <span class="nav-icon-wrap w-10 h-7 rounded-full flex items-center justify-center transition"><i data-lucide="map" class="w-4 h-4"></i></span>
+        <span class="text-[10px] font-bold">Map</span>
+      </button>
+      <button data-tab="list" class="nav-btn flex flex-col items-center gap-0.5 py-1 text-slate-500 transition">
+        <span class="nav-icon-wrap w-10 h-7 rounded-full flex items-center justify-center transition"><i data-lucide="list" class="w-4 h-4"></i></span>
+        <span class="text-[10px] font-bold">Nearby</span>
+      </button>
+      <button data-tab="qr" class="nav-btn flex flex-col items-center gap-0.5 py-1 text-violet-700 transition">
+        <span class="w-11 h-8 -mt-2 rounded-2xl bg-gradient-to-br from-violet-600 to-indigo-600 text-white flex items-center justify-center shadow-lg border-2 border-white"><i data-lucide="qr-code" class="w-4 h-4"></i></span>
+        <span class="text-[10px] font-extrabold">QR Pass</span>
+      </button>
+      <button data-tab="prices" class="nav-btn flex flex-col items-center gap-0.5 py-1 text-slate-500 transition">
+        <span class="nav-icon-wrap w-10 h-7 rounded-full flex items-center justify-center transition"><i data-lucide="bar-chart-3" class="w-4 h-4"></i></span>
+        <span class="text-[10px] font-bold">Prices</span>
+      </button>
+      <button data-tab="calc" class="nav-btn flex flex-col items-center gap-0.5 py-1 text-slate-500 transition">
+        <span class="nav-icon-wrap w-10 h-7 rounded-full flex items-center justify-center transition"><i data-lucide="calculator" class="w-4 h-4"></i></span>
+        <span class="text-[10px] font-bold">Calc</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- Report Status Bottom Sheet Modal -->
+  <div id="reportModal" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm hidden items-end sm:items-center justify-center sm:p-3">
+    <div class="bg-white w-full sm:max-w-sm rounded-t-3xl sm:rounded-2xl shadow-2xl border border-slate-200 overflow-hidden">
+      <div class="px-4 py-3.5 bg-slate-900 text-white flex items-center justify-between">
+        <div class="min-w-0 pr-2">
+          <h3 class="text-sm font-bold truncate" id="reportStationTitle">Station Report</h3>
+          <p class="text-[10px] text-slate-300">පෝලිම, තෙල් තත්ත්වය & discount report කරන්න</p>
+        </div>
+        <button id="closeReportModal" class="p-1.5 rounded-lg hover:bg-white/10 transition shrink-0"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <div class="p-4 space-y-3.5 text-xs pb-6 sm:pb-4">
+        <div>
+          <label class="font-bold text-slate-700 block mb-1.5">තෙල් තත්ත්වය (Stock)</label>
+          <div class="grid grid-cols-3 gap-1.5" id="reportStockBtns">
+            <button data-stock="Available" class="py-2.5 rounded-xl border font-bold transition">තියෙනවා</button>
+            <button data-stock="Low" class="py-2.5 rounded-xl border font-bold transition">ටිකයි</button>
+            <button data-stock="Out" class="py-2.5 rounded-xl border font-bold transition">ඉවරයි</button>
+          </div>
+        </div>
+        <div>
+          <label class="font-bold text-slate-700 block mb-1.5">පෝලිම (Queue)</label>
+          <div class="grid grid-cols-3 gap-1.5" id="reportQueueBtns">
+            <button data-queue="None" class="py-2.5 rounded-xl border font-bold transition">නෑ</button>
+            <button data-queue="Short" class="py-2.5 rounded-xl border font-bold transition">කෙටි</button>
+            <button data-queue="Long" class="py-2.5 rounded-xl border font-bold transition">දිගු</button>
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="font-bold text-slate-700 block mb-1">කාඩ් ගෙවීම්?</label>
+            <select id="reportCard" class="w-full px-2.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 font-semibold">
+              <option value="Unknown">දන්නේ නෑ</option>
+              <option value="Yes">Card වැඩ</option>
+              <option value="No">Cash පමණයි</option>
+            </select>
+          </div>
+          <div>
+            <label class="font-bold text-slate-700 block mb-1">වට්ටම / L (Rs.)</label>
+            <input id="reportDiscount" type="number" min="0" max="50" step="1" placeholder="0" class="w-full px-2.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 font-bold" />
+          </div>
+        </div>
+        <button id="btnSaveReport" class="w-full py-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold transition">Save Report</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add Missing Fuel Shed / EV Station Bottom Sheet Modal -->
+  <div id="addSpotModal" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm hidden items-end sm:items-center justify-center sm:p-3">
+    <div class="bg-white w-full sm:max-w-sm rounded-t-3xl sm:rounded-2xl shadow-2xl border border-slate-200 overflow-hidden">
+      <div class="px-4 py-3.5 bg-slate-900 text-white flex items-center justify-between">
+        <div>
+          <h3 class="text-sm font-bold">අලුත් ස්ථානයක් එක් කරන්න</h3>
+          <p class="text-[10px] text-slate-300">Gmail/Login නැතුව කෙලින්ම mark කරන්න</p>
+        </div>
+        <button id="closeAddSpotModal" class="p-1.5 rounded-lg hover:bg-white/10 transition shrink-0"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <div class="p-4 space-y-3 text-xs pb-6 sm:pb-4">
+        <div class="bg-sky-50 border border-sky-200 rounded-xl px-3 py-2 text-[11px] text-sky-900 flex items-center justify-between gap-2">
+          <span id="addSpotCoordsLabel" class="font-mono font-bold">6.8550, 79.8850</span>
+          <button type="button" id="btnRepickOnMap" class="text-sky-700 font-bold underline shrink-0">වෙන තැනක්</button>
+        </div>
+        <div>
+          <label class="font-bold text-slate-700 block mb-1">වර්ගය (Category / Brand)</label>
+          <select id="addSpotBrand" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50 font-semibold">
+            <option value="EV Charging">⚡ EV Charging Station</option>
+            <option value="Ceypetco">Ceypetco Fuel Shed</option>
+            <option value="Lanka IOC">Lanka IOC Fuel Shed</option>
+            <option value="Sinopec">Sinopec Fuel Shed</option>
+            <option value="Shell / RM Parks">Shell / RM Parks Shed</option>
+            <option value="LAUGFS">LAUGFS Fuel Shed</option>
+            <option value="Other">Other Fuel Shed</option>
+          </select>
+        </div>
+        <div>
+          <label class="font-bold text-slate-700 block mb-1">නම (Station Name)</label>
+          <input id="addSpotName" type="text" placeholder="උදා: Haldummulla EV Charger" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50 font-semibold" />
+        </div>
+        <div>
+          <label class="font-bold text-slate-700 block mb-1">පාර / නගරය</label>
+          <input id="addSpotAddress" type="text" placeholder="උදා: Badulla - Colombo Main Rd" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50" />
+        </div>
+        <div>
+          <label class="font-bold text-slate-700 block mb-1">විස්තර / Charger වර්ගය</label>
+          <input id="addSpotMeta" type="text" placeholder="උදා: Type 2 / Fast DC / 24h" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50" />
+        </div>
+        <button id="btnSaveNewSpot" class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold transition">Map එකට එක් කරන්න</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Full-Screen Bright QR Viewer -->
+  <div id="qrFullscreen" class="fixed inset-0 z-[70] bg-white hidden flex-col items-center justify-center p-5 gap-4">
+    <div class="text-center">
+      <h3 id="qrFullTitle" class="text-lg font-extrabold text-slate-900">Fuel Pass QR</h3>
+      <p class="text-xs text-slate-500">Scan කිරීමට phone brightness වැඩි කරන්න</p>
+    </div>
+    <img id="qrFullImg" src="" alt="Saved Fuel Pass QR Code" class="max-w-full max-h-[65vh] object-contain rounded-2xl border-2 border-slate-200 shadow-lg bg-white p-2" />
+    <button id="closeQrFullscreen" class="px-8 py-3 rounded-2xl bg-slate-900 text-white text-sm font-bold shadow-lg">වසන්න (Close)</button>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="fixed top-28 left-1/2 -translate-x-1/2 z-[80] glass-bar text-white text-xs font-bold px-4 py-2.5 rounded-2xl shadow-xl hidden items-center gap-2 max-w-[90vw] text-center"></div>
+
+  <script>
+    // --- Official Verified Data (Dec 2026) ---
+    const DEFAULT_PRICES = {
+      updatedAt: "Dec 2026",
+      brands: {
+        "Ceypetco": { p92: 394, p95: 490, lad: 397, lsd: 543, lk: 285 },
+        "Lanka IOC": { p92: 414, p95: 490, lad: 397, lsd: 543, lk: null },
+        "Sinopec": { p92: 414, p95: 490, lad: 397, lsd: 570, lk: null },
+        "Shell / RM Parks": { p92: 414, p95: 490, lad: 397, lsd: 543, lk: null },
+        "LAUGFS": { p92: 394, p95: 490, lad: 397, lsd: 543, lk: null },
+        "Other": { p92: 394, p95: 490, lad: 397, lsd: 543, lk: 285 }
+      }
+    };
+
+    const FUEL_TYPES = [
+      { id: "p92", label: "Petrol 92", short: "92" },
+      { id: "p95", label: "Petrol 95", short: "95" },
+      { id: "lad", label: "Auto Diesel", short: "AD" },
+      { id: "lsd", label: "Super Diesel", short: "SD" },
+      { id: "lk", label: "Kerosene", short: "Kero" }
+    ];
+
+    const BRANDS = [
+      { id: "All", label: "සියල්ල", color: "#0f172a", code: "ALL" },
+      { id: "EV Charging", label: "⚡ EV", color: "#059669", code: "EV" },
+      { id: "Ceypetco", label: "Ceypetco", color: "#e11d48", code: "CPC" },
+      { id: "Lanka IOC", label: "IOC", color: "#2563eb", code: "IOC" },
+      { id: "Sinopec", label: "Sinopec", color: "#991b1b", code: "SNP" },
+      { id: "Shell / RM Parks", label: "Shell/RM", color: "#f59e0b", code: "SHL" },
+      { id: "LAUGFS", label: "LAUGFS", color: "#ca8a04", code: "LGF" },
+      { id: "Other", label: "Other", color: "#64748b", code: "F" }
+    ];
+
+    const CITIES = [
+      { name: "🇱🇰 All Sri Lanka", lat: 7.8731, lng: 80.7718, zoom: 7 },
+      { name: "Moratuwa", lat: 6.7991, lng: 79.8767, zoom: 13 },
+      { name: "Colombo", lat: 6.9267, lng: 79.8606, zoom: 13 },
+      { name: "Dehiwala-Mt Lavinia", lat: 6.8397, lng: 79.8758, zoom: 13 },
+      { name: "Maharagama", lat: 6.8494, lng: 79.9236, zoom: 13 },
+      { name: "Gampaha", lat: 7.0917, lng: 79.9997, zoom: 13 },
+      { name: "Negombo", lat: 7.2111, lng: 79.8386, zoom: 13 },
+      { name: "Kandy", lat: 7.2931, lng: 80.6350, zoom: 13 },
+      { name: "Kurunegala", lat: 7.4833, lng: 80.3667, zoom: 13 },
+      { name: "Galle", lat: 6.0328, lng: 80.2156, zoom: 13 },
+      { name: "Matara", lat: 5.9500, lng: 80.5333, zoom: 13 },
+      { name: "Ratnapura", lat: 6.6667, lng: 80.4003, zoom: 13 },
+      { name: "Badulla", lat: 6.9847, lng: 81.0564, zoom: 13 },
+      { name: "Anuradhapura", lat: 8.3350, lng: 80.4108, zoom: 13 },
+      { name: "Jaffna", lat: 9.6647, lng: 80.0167, zoom: 13 },
+      { name: "Trincomalee", lat: 8.5667, lng: 81.2333, zoom: 13 },
+      { name: "Batticaloa", lat: 7.7167, lng: 81.7000, zoom: 13 }
+    ];
+
+    const BRAND_CODE_MAP = { C: "Ceypetco", I: "Lanka IOC", S: "Sinopec", H: "Shell / RM Parks", L: "LAUGFS", O: "Other", E: "EV Charging" };
+    const SL_FUEL_RAW = [["Laugfs Auto","L",6.84503,79.93041,"High Level Road, Maharagama"],["Ceypetco","C",6.78467,79.97728],["Ceypetco","C",6.71799,80.05904],["Lanka Filling Station","C",6.71875,80.05949,"Sri Somananda mawatha, Horana"],["CPC","C",6.79678,79.93112,"Miriswatte"],["Lanka IOC","I",6.79835,79.92704],["CPC","C",6.80216,79.9226,"Piliyandala"],["Fuel Filling Station","O",6.84814,79.8982,"Colombo-Piliyandala-Horana Road, Raththanapitiya"],["Fuel Filling Station","O",6.86602,79.88506],["Ceypetco","C",6.88269,79.88765,"","24/7"],["CPC","C",6.84107,80.00214,"High Level Road, Homagama"],["CEYPETCO - Ebert Silva","C",6.85394,79.86587,"Galle Road, Dehiwala","Mo-Su 05:00-11:00"],["Laugfs","L",6.88561,79.86584,"Sri Sambuddhathva Jayanthi Mawatha, Havelock Town"],["Ceypetco","C",6.89119,79.86303,"Colombo 03"],["Ceypetco","C",6.83985,79.99416,"High Level Road, Hospital Junction"],["Ceypetco","C",6.84557,79.95242,"Morakaetiya Junction"],["Madawala Enterprises","I",6.84494,79.94053,"High Level Road, Pannipitiya"],["IOC Filling Station","I",6.84112,79.96603,"Kottawa"],["Ceypecto","O",6.87357,79.9374,"","Mo-Sa 06:00-22:00"],["Lanka IOC","I",6.84833,79.92499,"Maharagama"],["Rajagiriya Filling Station","O",6.90862,79.89859,"Sri Jayawardenapura Mawatha, Rajagiriya"],["Fuel Filling Station","O",6.92458,79.8535],["Autodrome","O",6.91966,79.85882,"Union Place, Colombo 2"],["Ceypetco","C",6.90428,79.90536,"Kotte Road, Ethul Kotte"],["Ceypetco","C",6.91349,79.87767],["IOC","I",6.92945,79.87787],["Fuel Filling Station","O",6.93472,79.86583],["CEYPETCO - EAP Edirisinghe","C",6.93983,79.878],["Fuel Filling Station","O",6.86958,79.88947,"Nugegoda"],["Ceypetco","C",6.86636,79.88335,"Hospital Road, Kohuwala"],["Lanka IOC","I",6.84237,79.86692],["Lanka IOC","I",6.8573,79.90873,"Wijerama"],["Fuel Filling Station","O",6.0679,80.22786,"Karapitiya - Labuduwa Road, Karapitiya"],["Ceypetco","C",6.94782,79.8703],["Ceypetco","C",6.79639,79.93927,"Kesbewa"],["Ceypetco","C",6.84457,79.93413,"High Level Road, Maharagama"],["CEYPETCO Flower Road","C",6.90908,79.85727,"Colombo 7"],["Fuel Filling Station","O",6.86402,79.8985,"Delkanda"],["LIOC","I",7.09288,79.99512],["Petrogas Lanka","O",6.85447,79.91406,"Nawinna"],["Ceypetco","C",6.96712,80.76731,"Nuwara Eliya"],["IOC Filling Station","I",6.97439,80.7669,"Nuwara Eliya"],["Lanka IOC (W.A.Perera & Sons)","I",7.31929,80.62979,"Katugastota Road, Mawilmada"],["Ceypetco Filling Station","C",8.03994,80.75567,"","24/7"],["Ceypetco Filling Station","C",7.88489,80.6517,"Jaffna - Kandy Road, Mirisgoni Oya junction"],["Thalagaha Fuel Station","O",6.07824,80.24877],["Wanduramba Fuel Station","O",6.13504,80.25451],["Katukurunda Petrol Shed","O",6.56206,79.969],["Fuel Filling Station","O",6.77699,79.88201],["Boossa Filling Station","C",6.07203,80.16217],["Cypetco","O",6.81889,79.91747,"Bokundara"],["Ceypetco","C",6.7246,80.03851,"Panadura-Rathnapura, Horana"],["Fuel Filling Station","O",6.87499,79.89071],["Ceypetco","C",7.34978,80.68119],["Ceypetco","C",7.32637,80.67303,"Madawala"],["Haputale Petrol Station","O",6.76836,80.95988,"Colombo Road, Haputale"],["Ceypetco","C",7.93964,81.00106],["Kaduruwela","C",7.92671,81.03555],["Trincomalee MPCS","C",8.58082,81.22266,"Trincomalee"],["Fuel Filling Station","O",8.58154,81.22584],["Ceypetco","C",6.84634,79.866,"","24/7"],["Fuel Filling Station","O",6.7914,79.88616],["Ceypetco","C",7.20572,79.85101],["Fuel Filling Station","O",7.19828,79.85442],["Koppara Junction","O",7.21432,79.84699],["Lank O I C","O",7.20898,79.83981],["Cepetco","O",7.20912,79.83956],["C P C","O",7.07326,79.89293],["Fuel Filling Station","O",7.12668,79.98113],["Fuel Filling Station","O",7.05261,79.93628],["Fuel Filling Station","O",7.09146,79.99956],["Fuel Filling Station","O",7.02756,80.29528],["Lanka Filling Station","C",7.02795,79.91569,"Welisara-Ragama Road, Ragama"],["Lanka IOC","I",6.92373,79.86865,"Gnanartha Pradeepa Mawatha, Maradana"],["Ceypetco Filling Station","C",5.97213,80.42791],["IOC","I",5.97366,80.43074],["Bothalegama","C",7.3639,79.88066],["Fuel Filling Station","O",7.32965,80.12246,"Negombo-Kurunegala Road, Giriulla"],["Gas Filling Station","O",7.29619,79.88118],["Fuel Filling Station","O",7.29722,79.88576],["Fuel Filling Station","O",7.29899,79.88304],["Fuel Filling Station","O",6.02783,80.218],["Fuel Filling Station","O",7.35884,80.30655,"Ambepussa- Kurunegala Road"],["Fuel Filling Station","O",7.57381,80.46616],["Ceypetco Gas Station","C",7.81069,80.61272,"Kurunegala-Dambulla Road"],["Fuel Filling Station","O",7.75193,80.56347],["St. Anthony's Filling and Service Station","O",7.53234,80.43553],["Fuel Filling Station","O",8.03557,80.59923],["Fuel Filling Station","O",8.13319,80.55764],["Fuel Filling Station","O",8.26935,80.50316],["Ahungalla Filling Station","O",6.31712,80.03363],["Cepetco Fuel Station(24 hours open)","O",6.05867,80.21831],["Fuel Filling Station","O",6.03752,80.20743],["Fuel Filling Station","O",6.03762,80.22424],["Fuel Filling Station","O",6.10872,80.9755],["Fuel Filling Station","O",6.4133,81.33167,"Katharagama UP"],["Fuel Filling Station","O",5.92983,80.5925],["Fuel Filling Station","O",5.94035,80.48961],["Lanka Filling Station","C",6.84085,79.96587,"Kottawa"],["Ceypetco","C",6.85121,80.03134,"Godagama"],["C P C","O",6.96459,79.88199],["C P C","O",7.03603,79.89883],["Cypetco","O",7.09949,79.88531],["Lanka Filling Station","C",6.98951,79.89199],["Fuel Filling Station","O",7.0222,79.89975],["Ceypetco","C",6.84336,79.92315,"Dehiwala Road, Maharagama"],["Lanka Filling Station","C",6.27832,81.28561,"Thissamaharama"],["IOC Gas Staition","I",6.73198,81.10307],["Fuel Filling Station","O",6.84535,80.04346],["Fuel Filling Station","O",6.74384,80.17747],["Ceypetco Filling Station","C",7.2304,80.20195,"Colombo-Kandy Road","Mo-Su 05:00-22:00"],["Lanka IOC Filling Station","I",7.22765,80.20021,"Colombo-Kandy Road","24/7"],["Cepetco-Dalugama","O",6.97465,79.92341],["Lanka IOC","I",6.87878,79.87176,"H. Sri Nissanka Mawatha, Kirulapona"],["Salmaluyana Fuel Station","O",6.91717,79.94405],["Ceypetco Filling Station","C",6.83193,80.98804],["Fuel Filling Station","O",6.59449,79.95886],["Fuel Filling Station","O",6.83157,79.88505],["Fuel Filling Station","O",6.97641,79.92364],["Fuel Mart","O",6.78722,79.96457],["Fuel Filling Station","O",6.94911,79.9913],["Kekanadura Petrol Shed","O",5.96464,80.6028,"Matara-Kekanadura-Yatiyana Road"],["Fuel Station","O",7.16954,79.94908],["Fuel Filling Station","O",7.17066,79.95082],["Laugh Filling Station","O",6.94311,79.87861,"","24/7"],["Ceypetco","C",7.2637,80.59294,"Peradeniya"],["Fuel Filling Station","O",6.93342,80.12119,"Salawa"],["Pahathgama Gas Station","O",6.90171,80.08753],["Ceypetco","C",6.91139,80.08954,"Hanwella"],["Lanka Filling Station Pottuvil MPCS Ltd.","C",6.87784,81.82887],["Fuel Filling Station","O",7.07679,79.89151],["Fuel Filling Station","O",7.02223,79.89947],["Ceypetco","C",6.9357,79.91721,"Kotikawatte"],["Ceypetco","C",6.08318,80.64634],["Fuel Filling Station","O",6.20798,80.66696],["Fuel Filling Station","O",7.671,81.04126],["Fuel Filling Station","O",7.4322,80.21496],["Fuel Filling Station","O",7.53058,79.87535],["Fuel Filling Station","O",6.12464,81.12126],["Fuel Filling Station","O",6.12469,81.12592],["Trincomalee MPCS","C",8.5764,81.23436,"Main Street, Trincomalee"],["Ceypetco","C",6.53043,80.39664,"Kalawana"],["Lanka IOC Filling Station","I",6.95354,80.21168,"Avissawella"],["Ceypecto","O",6.95326,80.21193,"Avissawella"],["Fuel Filling Station","O",7.00116,79.95032],["Lanka Filling Station","C",7.00172,79.95061,"Colombo - Kandy Road, Kadawatha"],["Fuel Filling Station","O",7.00607,79.95757],["Fuel Filling Station","O",7.16667,79.9473],["Fuel Filling Station","O",7.01196,80.85993,"Ragala"],["Ceypetco Filling Station","C",6.99744,80.82334,"Kandapola CP"],["Lanka Filling Station - S.A. Somaratne &Sons (Pvt) Ltd","C",6.89996,79.85327,"Galle Road","06:00-22:00"],["Jaffna MCPS -Markpet","C",9.66931,80.01117,"Kasthuriyar Road"],["Liverpoor","C",9.66924,80.01155],["Ceypetco","C",6.93882,79.89475,"Wellampitiya"],["Ceypetco","C",6.84187,79.90694,"Pirivena Junction"],["Lanka IOC","I",6.71867,80.07001],["Ceypetco","C",6.86994,79.88752,"High Level Road, Nugegoda WP"],["Nagavihare","C",6.88046,79.89992],["Fuel Filling Station","O",7.29725,79.90507],["IOC Lanka","I",6.92547,79.91283,"Kolonnawa-Angoda Road, Gothatuwa"],["Ceypetco","C",6.77932,80.36331,"Colombo-Ratnapura Road, Kuruwita","Mo-Su 00:00-00:00"],["Ceypetco","C",6.75581,80.37595,"Paradise"],["Ceypetco","C",6.68154,80.40129,"Colombo - Ratnapura Road, Rathnapura"],["Lanka IOC","I",6.6805,80.4003,"Bandaranayake Mawatha, Rathnapura"],["Neluwa Filling Station","C",6.37765,80.36106],["Ceypetco","C",6.50387,80.65259,"Rathnapura - Embilipitiya Road, Godakawela"],["Fuel Filling Station","O",7.04928,79.89682],["Gonaduwa fuel station","C",6.67625,79.97487,"Waskaduwa - Bandaragama Road","Mo-Su 06:00-18:00"],["Ceypetco","C",8.0389,80.90561],["Fuel Filling Station","O",8.04056,80.95052],["Ceypetco","C",6.6321,80.52692,"Pelmadulla"],["Siripura","O",7.72675,81.01691],["Ceypetco","C",7.29711,80.852,"Kandy - Mahiyanganaya- Padiyathalawa Road, Hunnasgiriya","24/7"],["Filling Station","O",7.29836,80.22457],["Co-op Filling Station","O",7.29418,80.24021],["Co-op Filling Station","O",7.31049,80.76363,"kandy - Mahiyanganaya- Padiyathalawa Road, Teldeniya"],["Filling Station","C",7.1699,80.45873],["Filling Station","C",6.69949,79.91279],["Lanka IOC","I",6.71407,79.90771],["Ceypetco","C",6.71276,79.90738],["Jayasiri Filling Station","C",7.24889,80.45658,"Mawanella"],["Epco","C",7.24892,80.45729,"Mawanella"],["Balagolla Filling Station","O",7.28304,80.72147,"Kandy - Mahiyanganaya- Padiyathalawa Road, Balagolla"],["Co-op Filling Station","O",7.31714,80.70015,"Menikhinna"],["Punguduthivu MPCS","C",9.58359,79.822,"Valukkairaru - Pungudutivu - Kurikadduwan"],["Velanai MPCS","C",9.63797,79.90241,"Valukkairaru - Pungudutivu - Kurikadduwan, Velanai"],["Ailapperuma","O",7.29271,80.64912,"Kandy"],["Ceypecto","O",6.88242,79.97975,"Kotte - Bope Road"],["IOC","I",6.87781,79.98893,"Athurugiriya"],["Ceypetco","C",8.75032,80.50866],["Diesel Only - PS Abdulla","O",8.75582,80.50042],["Vavuniya South MPCS","C",8.75391,80.4982],["Lanka IOC","I",8.76145,80.49821],["Ceypetco","C",6.87631,79.90087,"Jubilee Post Roundabout, Jubilee Post"],["IOC Matugama","I",6.52237,80.11598],["Ceypetco","C",6.82994,80.99639],["Boyawalana Gas Station","O",7.33513,80.17607],["Fuel Station","O",6.85184,80.034,"High Level Road, Godagama"],["Sinharagma Fuel Station","C",8.28279,80.25785],["Ceypetco Filling Station","C",6.71408,79.98854],["IOC Filling Station","I",6.71487,79.98914],["Ceypetco","C",6.27492,80.03911],["Ceypetco","C",6.93601,79.98415,"Avissawella Road(Colombo-Hanwella Low Level Road), Kaduwela"],["CPC","C",6.86465,79.99593,"Walgama Junction"],["Viskam Service Center & Fuel Station","O",7.94196,81.01455],["Laugh Gas Station","O",7.27948,80.61999],["Ceypetco","C",8.33052,80.40214],["Lanka IOC","I",7.93542,81.02815],["Fuel Filling Station","O",8.09186,80.63143],["Mihintale Fuel Station","O",8.35241,80.51053],["Ceypetco Filling Station","C",6.68615,80.39598,"Rathnapura"],["IOC","I",6.98342,81.06723,"Badulla"],["M.P.C.S. Fuel Station","O",7.36516,80.14772],["Lanka IOC -Pilimatalawa","I",7.26512,80.55149,"Pilimatalawa"],["Filling station","O",7.06157,80.01014],["Lanka filling station","C",6.90556,80.9206],["Lanka Filling Station","C",6.90514,80.90964],["IOC Filling Station","I",6.90359,80.91231],["Ceypetco","C",6.89217,79.96329,"Arangala"],["Ceypetco","C",7.27631,80.59102],["IOC","I",7.5329,80.32098],["Dehiovita Gas Station","O",6.96483,80.26366,"Avissawella-Kegalla Road, Dehiovita"],["Kolonna Korale","O",6.334,80.85372,"Embilipitiya SGP"],["Ceypetco","C",6.74442,81.0181,"Colombo - Ratnapura - Wellawaya - Batticaloa Road, Koslanda"],["Handapangoda Gas Station","O",6.78619,80.14437],["Fuel Filling Station","O",6.92655,79.9801],["IOC","I",7.25131,80.44487,"Mawanella"],["Ceypetco","C",7.25715,80.51924,"Kadugannawa"],["Ceypetco","C",6.14161,80.13715,"Gonapinuwala"],["Co-op Filling Station","O",6.16992,80.17945,"Baddegama"],["Nikethanee Service Station","O",6.41897,81.32372,"Katharagama - Sella Katharagama Road, Katharagama UP"],["IOC","I",6.28466,81.26697,"Debarawewa"],["Shine Star","O",6.26892,81.26305,"Debarawewa"],["Ceypetco","C",6.99854,81.05714,"Badulla","24/7"],["Lanka Filling Station","C",7.29,81.84851,"Oluvil"],["Thahir Lanka","O",7.353,81.84597,"Nintavur"],["Lanka IOC","I",7.34476,81.84669,"Nintavur"],["Ceypetco","C",7.43937,81.81299,"Maruthamunai"],["Matugama Fuel Station","O",6.52275,80.11283],["Sinopec Filling Station","S",6.84431,79.96876,"Kottawa","Mo-Su,PH 06:30-21:30"],["Fuel Filling Station","O",6.97034,80.78416,"Hawaeliya"],["IOC Filling Station","I",7.3367,80.30139,"Ambepussa- Kurunegala Road, polgahawela"],["Imperial Filling Station","O",6.86101,79.86402,"Dehiwala"],["Ceypetco","C",6.9565,79.88897,"Peliyagoda"],["Gunapala Gas Center","O",6.95433,79.90229,"Kelaniya"],["Ceypetco","C",6.90735,79.93436,"New Kandy Road, Koswatte"],["Ceypetco","C",6.82383,79.96084,"Piliyandala - Kottawa Road, Siddamulla"],["IOC Filling Station","I",6.10028,80.47698,"Akuressa"],["Cepetco","C",6.10194,80.47663,"Galle - Deniyaya - Madampe Road, Akuressa","Mo-Su 05:00-22:00"],["Ceypetco","C",5.94921,80.54207,"Anagarika Dharmapala Mawatha, Matara","24/7"],["Lanka IOC","I",5.94907,80.54023,"Anagarika Dharmapala Mawatha, Matara"],["Thihagoda Ceypetco","C",6.01238,80.56609],["Saravanapavan","C",9.65893,80.02056],["Nallur MPCS","C",9.68128,80.03892],["Thevagurunathan","C",9.68049,80.03848],["Thenmararadchchi West MPCS","C",9.67036,80.09642,"Kandy - Jaffna Road"],["Ponnambalam and son","C",9.67148,80.09874,"Kandy - Jaffna Road"],["Lanka IOC","I",6.94508,79.86407],["S.V.Murugesu Thinnaveli","C",9.68287,80.02511,"Jafna-Palali Road"],["Jaffna MPCS (Ceypetco)","C",9.66457,80.01025,"Jaffna - Kankesanthurai Road, Jaffna"],["Poonakary MPCS","C",9.25759,80.14253],["MPCS Fuel Station","C",9.3116,80.30824],["MPCS","C",9.40827,80.40779],["Karachchi North MPCS","C",9.43651,80.40787,"Kandy - Jaffna Road, Paranthan"],["Puthukkudiyiruppu MPCS","C",9.31983,80.68648,"Paranthan-Mullaittivu Road"],["MPCS","C",8.86952,80.50265],["Lanka IOC","I",8.84465,80.49802],["Lanka Filling Station - Baddegama Interchange","C",6.1807,80.19203],["Cepetco Maskeliya","O",6.83643,80.57197,"Maskeliya-Upcot Road, Maskeliya"],["Fuel Filling Station","O",6.83417,80.57144,"Maskeliya"],["Lanka IOC","I",6.1228,81.02835,"","Mo-Fr 06:00-22:00"],["Masthan Petrol Only Station (8am-6pm)","O",8.75342,80.49315],["Lanka Filling Station","C",6.25402,80.76442],["Co-op Filling Station","O",6.14818,80.76365],["Nawa Madagama Petrol Station","C",7.57042,81.04156],["Paramanathan","C",8.75335,80.498],["Ceypetco","C",7.57488,79.79642,"Chilaw"],["IOC","I",7.5793,79.79484,"Chilaw"],["Ceypetco","C",7.53453,79.82086,"Kakkapalliya"],["Litro Fuel Station - Site B","O",6.46984,80.07684,"Southern Expressway, Welipenna"],["Ceypetco","C",7.27227,79.86393,"Thoppuwa Junction"],["Ceypetco","C",7.32745,79.84533,"Wennappuwa"],["Ceypetco","C",7.38652,79.83157,"Mudukatuwa"],["Ceypetco","C",7.4037,79.83136,"Mudukatuwa"],["Ceypetco","C",7.41384,79.83076,"Marawila"],["IOC","I",7.42052,79.83028,"Marawila"],["Ceypetco","C",7.49511,79.84478,"Madampe"],["Bunnehepola Temple","O",7.48699,79.94073,"Dummalasuriya"],["Ceypetco","C",7.49333,79.91362,"Dummalasuriya"],["Imithiyas Petrol Station","O",7.88791,79.81728,"Madurankuliya"],["Jeffris Petrol Shed","O",7.9109,79.82372,"Madurankuliya"],["Ceypetco","C",7.91145,79.82366,"Madurankuliya"],["Ceypetco","C",8.0063,79.83854,"Colombo Road, Thillaiyadi","24/7"],["Fuel Filling Station","O",6.16474,80.89849],["Cypetco","O",6.69091,80.07589],["Lanka IOC","I",6.73076,80.10334,"Panadura-Rathnapura Road"],["Vavuniya North MPCS","C",9.13227,80.44501,"Kandy - Jaffna Road, Mankulam"],["Ceypetco Fuel Station","C",7.07705,80.0207,"Kandy Road"],["Ceypetco filling Station","C",7.25099,80.33331,"Colombo-Kandy Road, Ranwala"],["Filling Station","O",7.25391,80.35069,"Colombo-Kandy Road, Kegalle"],["Lanka IOC","I",7.01761,80.02606,"belummahara Kaduwela Road"],["Lanka Filling Station","C",7.01183,80.02415,"belummahara Kaduwela Road"],["Lanka Filling Station","C",6.98778,80.01387,"New Kandy Rd, Delgoga"],["Ceypetco","C",6.91752,80.22264,"Divurumpitiya"],["Cepetco Gas Station","O",7.16776,80.124,"Colombo-Kandy Road, pasyala"],["Filling Station","O",7.29203,80.23949,"Ambepussa-Kurunegala Road, alawwa"],["Ceypetco Filling Station","C",7.30994,80.63659],["ENZ Filling station","O",7.31323,80.63258,"Katugastota Road"],["Singha Filling station","O",7.31635,80.75673,"kandy - Mahiyanganaya- Padiyathalawa Road","24/7"],["Filling Station","O",7.2988,80.7352,"Digana"],["Lanka Filling Station","C",6.82761,80.89438,"Boralanda"],["Lanka IOC","I",6.23265,80.05453,"Colombo-Galle Road, Ambalangoda"],["Lanka Filling Station","C",7.12667,80.52969,"Gampola-Dolosbage Road, Kurunduwatta"],["Lanka IOC","I",8.76128,80.44004,"Vavuniya - Parayanalankulam"],["Lanka IOC Filling Station","I",7.16684,80.57261,"Peradeniya-Badulla Road, Gampola"],["Lanka Filling Station","C",7.16687,80.57223,"Peradeniya-Badulla Road, Gampola"],["Ceypetco","C",7.20899,80.59875,"peradeniya-Badulla Road"],["Fuel Filling Station","O",7.19427,81.02187],["Samupa Sewa - Filling Station","O",7.05712,80.53542,"Gampola - Nawalapitiya Road, Nawalapitiya"],["Lanka Filling Station","C",7.05736,80.53559,"Gampola - Nawalapitiya Road, Nawalapitiya"],["Lanka IOC Filling Station","I",6.04745,80.73427],["Fuel Filling Station","O",6.05008,80.7339],["Fuel Filling Station","O",6.0425,80.74425],["Fuel Filling Station","O",6.0297,80.794],["Lanka IOC","I",6.02583,80.79428],["Fuel Filling Station","O",8.32164,80.40139],["Fuel Filling Station","O",8.33499,80.41147],["Lanka filling station","C",7.32337,80.39609,"rambukkana"],["Lanka Filling Station","C",7.19759,80.6699,"Kandy - Galaha - Deltota Road, Galaha"],["Talatuoya Gas Station","O",7.25005,80.69236,"Thalathuoya-Marassana Road, Thalathuoya"],["Co-Operative Filling Station","O",7.25037,80.69234,"Thalathuoya-Marassana Road, Thalathuoya"],["Fuel Filling Station","O",6.97666,79.94138,"Kiribathgoda-Makola-Sapugaskanda Road, Kiribathgoda"],["IOC Filling Station","I",7.04063,80.12416,"Weliveriya-Kirindiwela Road"],["Lakpiri Filling Station","O",7.15577,80.10992,"","24/7"],["Co-operative Filling Station","O",7.33973,80.55609,"Katugasthota-Kurunegala-Puttalam Road"],["Lanka Filling Station","C",7.01832,79.89961],["SLRC","I",9.66054,80.0275],["IOC","I",6.96401,81.03668,"Hali-Ela"],["Fuel Filling Station","O",6.94344,79.86466,"Sirimavo Bandaranaike Mawatha (Prince of Wales Avenue)"],["Fuel Filling Station","O",6.93666,79.85059,"Keyzer Street, Colombo 11"],["G.T. Linganathan","C",9.06393,80.66151],["De Silva","C",8.76263,80.46664,"Vavuniya - Parayanalankulam"],["Fuel Filling Station","O",9.05722,80.50928],["Ever Pray Enterprises (PVT) LTD","C",9.60727,80.33248,"Kandy - Jaffna Road"],["Ceypetco","C",9.30053,80.40936,"Kandy - Jaffna Road"],["MPCS","C",8.65934,80.31294],["Lanka Petrol","O",7.22272,81.82083],["Lanka Petrol","O",7.4817,80.36056],["Lanka Petrol","O",7.22191,81.83903],["Lanka Petrol","O",7.22436,81.82875],["IOC Fuel Station","I",7.31337,80.63253,"Katugastota Road"],["Ceypetco Fuel Station","C",7.2908,80.63107,"Colombo-Kandy Road, Kandy"],["IOC Fuel Station","I",7.28629,80.62677,"Colombo-Kandy Road, kandy"],["Eluwapola Filling Station","O",7.42471,80.08616],["Ceypetco","C",6.82622,79.96762,"Kottawa-Mattegoda, Mattegoda"],["Ceypetco","C",7.36165,80.71427,"Katugastota-Bambarella Road, Panwila"],["Ceypetco","C",6.58349,80.57318,"Pelmadulla - Embilipitiya - Nonagama Highway, Kahawatta"],["Ceypetco","C",6.58025,80.57369,"Pelmadulla - Embilipitiya - Nonagama Highway, Kahawatta"],["Gonakumbura Enterprises","C",6.47528,80.60991,"Galle - Deniyaya - Madampe Road, Rakwana"],["KTS Petrol Station","O",6.53027,80.39527,"Thiruwanaketiya - Agalawatte Road, Kalawana"],["Filling Station","O",7.48302,80.35352,"Kurunegala-Negombo Road, Puwakgas Junction"],["Laugfs Filling station","L",6.98802,79.89171,"Negombo-Colombo Road, Wattala"],["Lanka IOC","I",7.27403,80.60995,"Colombo-Kandy Road, Kandy"],["Ceypetco filling station","C",8.04736,80.28301,"Mahagalkadawala"],["Chavakachcheri MCPS","C",9.65946,80.16454,"Kandy - Jaffna Road"],["Ceypetco","C",9.59616,79.79349],["s kanthi gas shop","O",7.23355,79.8588,"parakkrama mawatha","Mo-Su 07:00-21:00"],["Lanka IOC","I",6.95024,79.87358],["Lanka Fuel Mart","C",8.72019,81.17469],["Ceypetco","C",6.8873,79.88416,"Nawala Road, Nawala"],["Ceypetco","C",6.88705,81.0408],["Ceypetco","C",7.07262,80.01525],["Seetha Petrol Shed","C",7.26425,80.5595],["Lanka Filling Station","C",7.13658,80.09068],["Lanka Filing Station","O",7.12673,80.07127],["Lanka IOC","I",7.003,79.95528],["Lanka Filling Station","C",6.99125,79.9399],["Lanka IOC Filling Station","I",6.96769,79.90427],["Bengamuwa","O",6.25917,80.60386],["Lanka Filling Station Thalgaswala","C",6.24469,80.27158],["Ceypetco","C",6.93648,79.97315,"Avissawella Road(Colombo-Hanwella Low Level Road), Kaduwela"],["Lanka IOC","I",6.93676,79.98088,"Avissawella Road(Colombo-Hanwella Low Level Road), Kaduwela"],["Lanka IOC","I",8.58515,81.21794,"Habarana-Trincomalee Road, Trincomalee"],["Gas Station","O",7.23712,80.12294],["Ceypetco","C",6.33712,80.55872,"Deniyaya"],["Gas","O",6.93823,79.87324],["Lanka Filling Station","C",7.11277,80.13507],["Cepetco Gas Station Urapola","O",7.09882,80.14408],["Cepetco gas station","O",7.14499,80.09615],["Ceypetco Filling Station","C",7.04379,80.13164],["Horagasdeka Junction - Ceypetco Filling Station","C",7.02542,80.07894],["Lanka IOC","I",9.73958,79.88952],["Ceypetco","C",9.8081,80.22695],["Puloli MPCS","C",9.81425,80.23142],["MPCS Ceypetco","C",9.79987,80.19804,"Jaffna-Point Pedro Road, Nelliyady"],["Gas station","O",7.09016,80.02114],["N. Visuvalingam","C",9.73471,80.09729,"Jaffna-Point Pedro Road"],["Anamaduwa gas station","O",7.87948,80.01199],["Filling Station MPCS","C",9.79518,80.16565],["Fuel Filling Station","O",7.18093,79.95946],["Fuel Filling Station","O",7.13143,79.92639],["Ceypetco Filling Station","C",7.23541,80.30957,"Colombo-Kandy Road, Galigamuwa"],["Petrol Shed","O",7.78474,81.59159,"Trincomalee Batticaloa Road"],["Fuel Filling Station","O",7.78371,81.59283,"Trincomalee Batticaloa Road"],["Fuel Filling Station","O",7.74266,81.65626],["Fuel Filling Station","O",7.78453,81.59189],["Lanka Filling Station","C",7.13039,80.1059],["IOC Filling Station","I",7.06919,80.68467,"Peradeniya - Badulla - Chenkaladi Road, Tawalantenna"],["Ceypetco Filling Station","C",7.1598,80.56527],["Lanka Fuel Station","C",7.0131,79.93958],["Lanka Filling Station","C",6.89434,80.86769],["IOC Filling Station","I",6.89515,80.87211],["Ganangamuwa Lanka Filling Station","C",7.45972,80.13168,"Kurunegala-Narammala-Madampe Road"],["Sri Medura Enterprises","O",7.11341,80.13467],["Lanka Fuel Station","C",7.37248,80.15212],["Fuel Filling Station","O",9.39308,80.40803],["Lanka Filling Station","C",7.10272,79.88407],["Lanka Filling Station","C",7.12215,79.87907],["Lanka IOC Filling Station","I",7.13173,79.87604],["Ceypetco Fuel Station","C",7.22015,80.75178,"Thennekumbura-Rikillagaskada-Ragala Road, Mailapitiya","Mo-Su 05:00-22:00"],["Fuel Filling Station","O",6.03716,80.30588,"","24/7"],["IOC","I",6.77142,79.88564,"Egoda Uyana Road, Moratuwa"],["Ceypetco","C",6.77206,79.88887,"Old Galle Road, Horetuduwa"],["Fuel Filling Station","O",9.82287,80.16943],["fuel station","O",6.90666,81.55111],["Ceypetco","C",9.68701,80.04829],["Lanka IOC","I",7.30166,81.67065],["Fuel Filling Station","O",7.29181,81.67245],["Osaka Lanka","O",7.32603,81.84778,"Addapallam","24/7"],["Dilisha Auto Service","O",6.19007,80.09698,"Kahawa-Batapola Road, Meetiyagoda"],["Petrol Station","O",9.76044,80.0649],["Deemantha gas center","O",6.89868,80.00073,"Galwarusawa Road","Mo-Su 09:00-22:00"],["Cepetco fuel station - Oruwala","O",6.88922,79.99705,"Kaduwela Athurugiriya Road","Mo-Su 06:00-22:00"],["Lanka Filling Station","C",6.85597,81.33976],["Lanka Filling Station","C",6.90248,81.3401],["Lanka Filling Station","C",6.90134,81.44137],["Lanka Filling Station","C",6.90315,81.54055],["Ceypetco","C",6.86714,81.83279],["Lanka IOC","I",6.86433,81.83284],["Lanka Filling Station","C",7.03499,79.9909],["Lanka Filling Station","C",7.14589,79.89445],["Filling Station","O",6.89877,81.43895],["Filling Station","O",7.23081,79.90806],["Ceypetco","C",7.23811,79.84805,"Colombo-Negombo Road"],["Lanka IOC","I",7.48295,79.82648,"Colombo-Chilaw Road"],["Cypetco","C",6.8663,79.88118,"","PH,Mo-Su 00:00-24:00"],["Hunnadeniya Filling Station","O",5.96153,80.65444,"New Tangalle Road, Hunnadeniya"],["CEYPETCO Filling Station","C",7.28254,79.85418,"Colombo-Chillaw Road"],["CEYPETCO Filling Station","C",7.27361,79.86296,"Colombo-Chillaw Road"],["Lanka IOC","I",7.2644,79.85918,"Negombo-Colombo Road"],["Ceypetco Filling Station","C",7.46953,80.04207],["Galtenwewa Filling Station","O",7.78323,80.39835,"Ibbagamuwa-Kumbukgete-Madagalla Road, Galtemwewa"],["IOC filling station","I",6.82286,79.87096,"Galle Road"],["Ceypetco","C",6.82625,79.8692],["IOC Filling Station","I",6.64898,80.70133],["Fuel Filling Station","O",7.17579,79.92295],["ceypetco filling stations","C",7.30947,80.31921,"Polgahawela-Kegalle Road, Imbulgasdeniya","08:00-22:00"],["Filling Station","O",7.06852,80.26514],["Lanka Filling Station","C",7.09455,80.80073,"Ragala - Rikillagaskada - Thennekumbura Road, Padiyapelella"],["Gas station","O",7.2349,80.26284,"Nelumdeniya"],["Baduraliya Filling Station","O",6.51727,80.23096],["IOC Filling Station","I",6.94039,80.74411],["Mawarala Filling Station","O",6.19927,80.58887],["IOC Filling Station","I",6.62523,80.54015],["Lanka Filling Station","C",6.62102,80.55403],["Lanka Filling Station-Kololmbage Ara","C",6.43048,80.77038],["Sinopec Filling Station","S",7.88181,80.64948,"Kandy - Jaffna Road, Dambulla"],["IOC Filling Station","I",7.87471,80.65147,"Jaffna - Kandy Road, Dambulla"],["Ceypetco Filling Station","C",7.01471,80.66463,"Punduloya"],["Lanka Filling Station","C",8.29034,80.7179],["IOC Filling Station","I",8.06884,80.53688],["IOC Gas Station","I",7.04191,81.20311],["Lanka IOC Petrol Station -Pallepola","I",7.62759,80.60579],["Lanka Filling Station","C",7.47497,81.01695],["ceypetco filling stations","C",7.69998,80.6533,"Jaffna - Kandy Road, Naula"],["CO-OP Filling Station","O",7.70781,80.65383,"Dambulla Road, Naula"],["Ceypectco filling station","O",7.75871,80.66158,"Jaffna - Kandy Road, Lenadora","24/7"],["Lanka IOC","I",6.96308,79.8814],["Lanka Filling Station","C",6.97969,79.92837],["Lanka Filling Station Malabe","C",6.90474,79.95174,"New Kandy Road, Malabe"],["Lanka Filling Station","C",6.95539,79.87991],["Co operative Filing Station","O",6.07909,80.56521,"Matara - Kamburupitiya Road, Kamburupitiya"],["Kandambi Filling Station","O",6.08077,80.56648,"Matara - Kamburupitiya Road, Kamburupitiya"],["K. Shanmugaratnam","C",9.70915,79.86646],["Lanka Petrol station","O",6.2492,80.76426],["Lanka Filling Station","C",6.93982,80.16235],["Lanka IOC","I",6.90753,80.07446],["Ceypetco Filling Station","C",7.5352,80.90071,"Naula - Elahera - Pallegama - Hettipola Road"],["Ceypetco Filling Station","C",6.92253,80.60272],["Poonakary MPCS","C",9.50621,80.20975,"Navatkuli-Keraitivu-Mannar Road, Poonakary"],["Ceypetco Filling Station","C",7.39783,81.24154],["Ceypetco","C",6.87597,81.11322],["Lanka Filling Station","C",6.99511,79.91504],["Ceypetco","C",6.93093,80.62073],["Ankumbura Filling Station","O",7.42528,80.56411],["Ceypetco Gas Station","C",7.94521,81.24403],["Lanka gas","O",6.93497,79.86591,"Sri Sangaraja Mawatha"],["Lanka IOC Filling Station","I",6.95585,79.88628],["Lanka Filling Station","C",7.53574,79.82022],["Lanka Filling Station","C",7.55156,79.80941],["Fuel Filling Station","O",8.23864,79.76446],["Vibhath gas centre","H",6.72017,80.07224,"Rathnapura road, Horana"],["Fuel Filling Station","O",7.2834,80.62563],["Filling Station","O",7.25404,80.38392],["Lanka Filling Station","C",6.96923,79.91189],["Lanka Filling Station","C",7.02752,79.98163],["Filling Station","O",7.7805,81.18444],["Laugfs Filling Station","L",6.94268,79.9612],["Lanka Filling Station","C",7.48999,80.35943],["Ceypetco","C",8.03513,80.59999],["CEYPETCO Filling Station, Arachchikattuwa.","C",7.66716,79.83545,"Arachchikattuwa","24/7"],["Madampella Filling Station","C",7.26074,79.93803,"Negombo - Giriulla Road, Madampella"],["Lanka filling station","C",7.06745,80.53966],["Marine Fueling center","C",6.88152,79.8561,"Sagara Road","24/7"],["Lanka Filling Station","C",6.98967,79.87467],["Ceypetco Filling Station","C",7.54801,80.48945],["Ceypetco Filling Station","C",8.13956,80.20615],["Ceypetco","C",6.88124,79.91627,"Thalawathugoda Road"],["Cooperative Filling Station","O",8.08578,80.97734],["Lanka Filling Station","C",9.26388,80.81093],["IOC Filling Station","I",8.3566,80.42286],["Lanka Filing Station","O",7.63976,80.23095],["Lanka Filling Station","C",7.82872,80.24818],["Lanka Filling Station","C",8.00996,80.27073],["Lanka Filling Station","C",8.03593,80.47947],["Lanka Filling Station","C",6.59611,80.09123],["Lanka Filling Station","C",6.88621,80.03505,"Panagoda-Ambulgama Road"],["Ceypecto","O",7.29607,80.63591,"Kumara Veediya, Kandy","Mo-Su 06:30-22:30"],["SINOPEC","S",7.33225,80.99347,"Bibile Road, Mahiyanganaya"],["Lanka IOC","I",8.37649,81.00771],["Ceypetco","C",8.36788,81.00427],["Fuel Filling Station","O",8.38108,81.01107],["gayan gas station","O",6.99557,79.88328,"Convent Lane","Mo-Su 08:00-22:30"],["Manthai West MPCS","C",8.97708,79.9147,"Pallimunai Road, மன்னார்"],["Lanka Filling Station","C",6.9376,79.94813],["Lanka IOC","I",6.73106,80.10183],["Filling Station","O",6.76149,80.88501],["Valli East MPCS","C",9.77768,80.1145,"Vallai Tellippalai Araly Road B 437, Atchuvely"],["Lanka IOC","I",7.9344,80.69032],["Lanka IOC","I",7.46772,80.62367,"Jaffna - Kandy Road"],["HW Pangnadsa","C",8.58057,81.22341,"Habarana-Trincomalee Road, Trincomalee"],["Lanka IOC","I",7.57275,80.46619],["Lanka Filling Station","C",7.57384,80.46667],["Brown's Filling Station","O",7.29293,81.68571,"Ampara"],["Fuel Filling Station","O",7.23971,80.12546],["Fuel Filling Station","O",8.04576,79.73793],["Fuel Filling Station","O",8.31648,80.42047],["Fuel Filling Station","O",8.63871,81.00494],["Fuel Filling Station","O",8.00348,79.74077],["Fuel Filling Station","O",8.09225,79.73123],["Lanka Filling Station","C",8.44049,80.50412,"Anuradhapura Rambawa Road","Mo-Su 06:00-21:00"],["Lanka filling station","C",7.49335,80.42936,"Mallawapitiya - Keppitigala Road"],["Ceypetco Filling Sation","C",8.05561,80.35517],["Sampath Filling Station","C",6.26854,80.09983],["Caltex","O",6.43507,81.13146],["Ceypetco","C",5.99353,80.72783],["Fuel Filling Station","O",6.58515,81.14083],["Lanka IOC","I",6.73321,81.09948],["Ceypetco Filling Station","C",6.76081,81.24849],["Lanka Filling Station","C",6.76167,81.2502],["Ceypetco Filling Station","C",6.8392,80.61228],["Fuel Filling Station","O",7.22924,81.85088],["Fuel Filling Station","O",7.38724,81.83626],["CEYPETCO Filling Station","C",7.71971,81.69723],["Lanka IOC","I",6.92064,79.85304],["Ceypetco","C",6.88718,79.90218],["Laugfs","L",6.89116,79.92782],["Fuel Filling Station","O",7.18926,80.59194],["Cooparative Filling Station","O",6.92796,80.89879],["Ceypetco Filling Station","C",6.15446,80.09547],["Petrol set Sainthamaruthu","O",7.39551,81.83386],["Fuel Filling Station","O",6.26044,80.49199],["Ceypetco Filling Station","C",6.41211,80.79675],["Ceypeco Filling Station","O",7.7802,79.94827],["Vijayaratnam","C",8.71044,80.48241],["Lanka Filling Station","C",7.15412,80.06198,"","24/7"],["Laugfs","L",6.88428,79.8983,"","PH,Mo-Su 06:00-18:00"],["Fuel Filling Station","O",6.94904,79.85984],["Lanka Filling Station","C",7.27371,79.86616],["Lanka Filling Station","C",7.75899,79.82893],["Fuel Filling Station","O",6.76167,81.25038],["Fuel Filling Station","O",7.65173,80.51693],["Ceypetco","C",7.51587,80.42213],["Lakruka Fuel station","C",7.62721,80.63647,"Jaffna - Kandy Road"],["Ceypetco","C",8.45414,81.26657,"Naduteevu"],["Ceypetco Filling Station","C",5.93608,80.61132],["Fuel Filling Station","O",6.31095,80.83532],["Ceypetco Filling Station","C",5.95727,80.54581],["Ceypetco Filling Station","C",6.25185,80.7831],["Ceypetco Filling Station","C",5.97413,80.51868],["Lanka IOC","I",6.88047,79.96073],["Lanka Ioc Fuel Station","I",6.93497,81.1555],["Ceypetco Filling Station","C",6.41706,81.32462,"Kandasurindugama Raja Mawatha, Katharagama"],["Lanka Filling Station","C",7.59898,80.4811],["Lanka IOC Filling Station","I",6.85792,79.89081],["Lanka Filling Station","C",6.86073,79.89505],["99 Filling Station","O",8.45369,81.06243],["Lanka Filling Station","C",6.09093,80.14206],["Fuel Filling Station","O",6.09024,80.14249,"Colombo-Galle Road"],["EV charging","O",8.32951,80.40626],["Lanka IOC Filling Station","I",8.26153,80.20611],["Ceypetco Filling Station","C",6.53442,80.98706],["Filling Station","O",8.36795,81.0043],["Filling Station","O",7.47347,80.32742],["Lanka IOC","I",6.04731,80.22206],["Lanka Viking Station Thunanna","C",6.88636,80.08758],["Filling Station Tennekumbura","I",7.28471,80.66359],["Fuel Filling Station","O",6.43526,81.13107],["Ceypetco","C",6.73269,81.10499],["Fuel Filling Station","O",6.28457,81.26706],["Ceypetco Filling Station","C",5.97155,80.36586],["Lanka Filling Station","C",6.99739,80.40275],["Ceypetco Filling Station","C",5.97443,80.51859],["Ceypetco Filling Station","C",7.59687,79.95285,"Chilaw-Wariyapola Road"],["Lanka IOC Filling Station","I",7.598,79.94021,"Chilaw-Wariyapola Road, Bingiriya"],["Ceypetco Filling Station","C",7.18763,80.13808],["Fuel Filling Station","O",7.82685,80.249],["Lanka Filling Station Padiyatalawa","C",7.39914,81.24229],["Lanka IOC","I",7.27388,79.86258],["Fuel Filling Station","O",7.28381,79.85445],["Lanka IOC Filling Station","I",8.05114,79.73644],["Sri Lanka Army Filling Station","I",6.89408,79.93609],["Ceypetco Filling Station","C",7.19792,80.15473],["Ceypetco - Fuel Station","C",6.68067,80.39984,"Bandaranayake Mawatha, Ratnapura"],["IOC Filling Stay","I",6.90845,79.93909],["Ceypetco Filling Station","C",7.90606,81.12371],["Hanza Lanka Station","C",7.92479,81.51354],["Fuel Filling Station","O",9.1595,80.65604],["Kumaaraiah Mahendran","C",9.22762,80.79896,"Mankulam - Mullaitivu"],["Fuel Filling Station","O",6.34024,80.33687],["Fuel Filling Station","O",6.8332,80.00377],["Fuel Filling Station","O",6.12559,80.5582],["IOC Fuel Station Kottegoda","I",5.94932,80.63813,"Tangalle Rd, Koattagoda"],["Fuel Filling Station","O",6.17338,80.0836],["Ceypetco Filling Station","C",6.85451,80.05555],["Deraniyaala Filling Station","O",6.9279,80.34014],["Fuel Filling Station","O",6.93883,80.21449],["Ceypetco","C",6.27453,80.13806,"Ambalangoda - Elpitiya - Pitigala Road"],["Lanka IOC","I",6.73042,79.89991],["Ceypetco Filling Station","C",7.93127,81.03261],["Ceypetco Filling Station","C",7.63938,80.50694],["LAUGFS Filling Station","L",7.50066,80.39202],["Lanka IOC","I",7.24209,79.89283],["USG Filling & Service Station","O",6.28698,80.15825],["Nishadi Filling Station","C",6.27097,80.09384],["Pitigala Filling Station","C",6.34618,80.22546],["Pelawaththa Filling Station","C",6.39972,80.2187],["Ceypetco","C",6.93707,80.6614],["Fuel Filling Station","O",7.24736,80.12926],["Ceypetco","C",6.46774,79.98598],["Ceypetco","C",6.4743,79.98391],["Ceypetco","C",6.54791,79.97246],["Ceypetco","C",6.59386,79.95901],["Fuel Filling Station","O",6.6551,79.93457],["Ceypetco","C",6.72575,79.90587],["Lanka IOC","I",6.81464,79.87934],["Kokuvil AMT","C",9.70081,80.01604,"Jaffna - Kankesanthurai Road, Kokuvil"],["Galgamuwa Fuel Station","O",7.99007,80.26849],["Nawagaththegama Fuel Station","O",8.00373,80.10548],["Sevana Lanka Filling Station","C",7.9322,80.24345],["Ceypetco Filling Station","C",7.32757,80.59492],["Ceypetco Filling Station","C",7.23191,80.1198],["Lanka IOC Filling Station","I",7.30976,80.71225],["Ceypetco","C",7.24929,80.13101],["Gasstation","O",7.67737,80.4248],["Laugfs","L",6.84449,79.93368],["Fuel Filling Station","O",6.91447,80.52084],["Fuel Filling Station","O",6.9821,79.88826],["Rattota Lanka filling station","C",7.51896,80.67614,"Matale - Rattota - Pallegama Road, Rattota"],["PETROL STATION MASKELIYA","O",6.83664,80.57192],["Palapathwela Ceypetco Filling Station","C",7.53478,80.62725],["Raajan Umaiyal (Ceypetco)","C",9.66435,80.01349,"Mahatma Gandhi Road"],["Ratnam - Thirunelveli","C",9.69073,80.02847,"Jafna-Palali Road, Thirunelveli North, Jaffna"],["Nunavil IOC","I",9.66493,80.13931],["Thanmaradchchi East MPCS","C",9.68181,80.2202,"Kandy - Jaffna Road, Kodikamam"],["Changakanai MPCS","C",9.75395,79.96147,"Jaffna-Manipay-Karainagar Road"],["Kayts MPCS","C",9.69779,79.86689,"Jaffna-Pannai-Kayts Road, Jaffna"],["Nadarajah - Urumbirai","C",9.71216,80.04194,"Jafna-Palali Road"],["Nagalingams & Sons","C",9.74718,80.02908,"Jaffna - Kankesanthurai Road"],["S. Sutharsan","C",9.66245,80.07892,"Kandy - Jaffna Road, Jaffna"],["Alvapillai Santharuban","C",9.55492,80.39982,"Kandy - Jaffna Road, Iyakachchi"],["MS Enterprises","C",9.10063,79.72908,"Medawachchiya-Talaimannar Road, Tamailmannar pier"],["Ceypetco","C",9.08218,79.83571],["Ceypetco","C",9.00726,79.88499],["N. Shanmugakumaran","C",8.92,79.94603,"Medawachchiya-Talaimannar Road"],["Fisherman's Friend","C",9.82756,80.23646,"Point Pedro East Coast Road"],["Chunnakam MPCS","C",9.73682,80.02405,"Jaffna - Kankesanthurai Road, Chunnakam"],["Mrs Kamaladevi Kathiresampillai","C",9.74058,80.02565,"Jaffna - Kankesanthurai Road"],["Ceypetco","C",9.7407,79.98655],["Pandatharippu MPCS","C",9.77337,79.96919,"Pandattarippu Junction"],["Ceypetco","C",9.78747,80.03387,"Jaffna - Kankesanthurai Road"],["Ceypetco","C",9.12698,80.32816,"Mankulam-Vellankulam Road"],["S. K. Cader","C",8.94099,80.51758,"Kandy-Jaffna Road, Puliyankulam"],["Lanka IOC","I",8.96057,80.52375,"Kandy-Jaffna Road"],["Ceypetco","C",8.77035,80.15428,"Medawachchiya-Talaimannar Road"],["Lanka IOC","I",8.83555,80.04681,"Medawachchiya-Talaimannar Road"],["Ceypetco NANATTAN","C",8.83565,79.96752,"Talladi-Arippu-Marichchukkaddi Road"],["Ceypetco","C",8.89301,79.99204,"Medawachchiya-Talaimannar Road"],["Ceypetco","C",8.70603,80.253],["Ceypetco","C",8.53403,80.49558],["Ceypetco","C",8.55175,80.48712,"Jaffna-Kandy Road"],["Mu/Visvamadu Famers MPCS","C",9.38675,80.54826,"Paranthan-Mullaitivu Highway, Visvamadu"],["Lanka IOC","I",9.2254,80.7947,"Mankulam - Mullaitivu"],["Ceypetco","C",9.12726,80.8783,"Mullaitivu-Kokilai Road"],["Ceypetco","C",8.94096,80.98393,"Bogahawewa - Pulmuddai Road"],["Ceypetco","C",8.72278,80.48752,"Kandy-Jaffna Road"],["Ceypetco","C",8.64134,80.66979,"Kebitigollewa New Town Road, Kebitigollewa"],["Ceypetco","C",8.5506,80.83242,"Vavuniya-Horowpotana Road, Horowpotana"],["Ceypetco","C",8.64034,81.01311,"Puttalam-Anuradhapura-Trincomalee Road"],["Ceypetco","C",8.62796,81.20488],["Ceypetco","C",8.92258,80.80795,"Padavisripura Road"],["Tellepallai MPCS","C",9.81326,80.04366],["Ceypetco","C",9.76296,80.02964,"Jaffna - Kankesanthurai Road"],["Fuel Filling Station","O",6.8156,80.88407],["Fuel Filling Station","O",6.83152,80.89634],["Fuel Filling Station","O",8.02746,79.83649],["CEYPETCO Fuel Station","C",5.94165,80.51114,"","24/7"],["Ceypetco","C",6.15338,81.14337,"","Mo-Su 06:00-18:00"],["Ceypetco","C",7.10701,80.63617],["SUNIL JAYARATHNA FILLING STATION","O",8.04437,80.44604,"Bulnewa"],["Fuel Filling Station","O",5.94117,80.57291],["Ceypetco","C",7.41798,81.72725],["Ceypetco","C",7.30779,81.72367],["Cypetco Filling Station","O",7.08451,79.89314],["Cypetco","O",6.72411,80.09015],["Ceypetco Filling Station - Polegoda","C",6.58732,80.15904],["Sinopec","S",6.14287,80.13827],["Ceypetco","C",7.14536,80.85629],["Ceypetco Lanka Filling Station","C",6.7212,80.78618,"","24/7"],["Fuel Filling Station","O",8.20888,80.52306],["Ceypetco Filling Station","C",8.03397,80.77071],["Fuel Filling Station","O",8.05626,79.95691],["Fuel Filling Station","O",7.97913,79.75754],["Fuel Filling Station","O",8.32567,80.36701],["Fuel Filling Station","O",8.11411,79.73234],["Fuel Filling Station","O",8.01731,79.83535],["Fuel Filling Station","O",8.00089,79.74152],["LANKA IOC","I",7.41029,81.24378,"Peradeniya-Badulla-Chenkaladi Road"],["IOC Fuel Station, Kosgoda","I",6.33759,80.02972],["Babasena filling station","O",7.16995,80.45879,"Mawanella-Aranayaka-Horawala Road"],["CO OP Fuel station","O",7.20833,81.84905],["Fuel Filling Station","O",7.00864,80.26216],["Fuel Filling Station","O",6.85531,80.05992],["Fuel Filling Station","O",7.46247,80.40716],["Fuel Filling Station","O",6.83273,80.98558],["Fuel Filling Station","O",6.26791,81.30042],["IOC Fuel Station","I",7.1,80.85868],["Fuel Filling Station","O",7.13307,79.90364],["Ceypetco","C",9.00602,80.06017],["Ceypetko","O",9.09557,80.08382],["Fuel Filling Station","O",8.42736,80.69074],["Filling station - Thanamalwila","O",6.44538,81.13087],["Fuel Filling Station","O",7.51581,80.62345],["Fuel Filling Station","O",7.50312,80.62211],["IOC","I",6.79893,80.67636],["Fuel Filling Station","O",6.08407,80.64541,"Walasmulla-Hakmana Road, Matara"],["Lanka IOC","I",8.61958,81.21006],["Bemmulla CEYPETCO Filling Station","C",7.12232,80.02943],["CEYPETCO Filling Station, Nalladarankattuwa","C",7.68772,79.83074],["Dissanayaka Filling Station","O",6.24012,81.33166],["Fuel Filling Station","O",7.21524,80.35741],["Fuel Filling Station","O",6.89036,80.59826],["Shell","H",7.19302,80.15185],["cypetco","C",6.97007,80.0432],["Kopay MPCS Ceypetco","C",9.70394,80.06909,"Jaffna-Point Pedro Road, Kopay"],["Lanka Filling Station","C",7.31058,80.10517],["Filling Station","I",7.43292,80.44615],["Filling Station","H",7.43403,80.44409],["Sinopec","S",6.91442,79.91017],["lanka filling station-stace road","C",6.94509,79.87444],["Shell","H",6.03384,80.24541],["Fuel Filling Station","O",7.32326,80.3964],["Ceypetco Fuel Station – Kohuwala","C",6.8668,79.8891],["Lanka IOC","I",6.43412,79.9973],["Ceypetco","C",6.43062,79.99912],["Fuel Filling Station","O",5.94575,80.5563,"New Tangalle Road, Matara"],["Fuel Filling Station","O",7.6989,81.71772],["Fuel Filling Station","O",7.90825,81.1132],["CK Gonzaga Filling Station","C",7.72964,81.67347],["Lanka IOC","I",6.89076,79.87671],["Lanka Filling Station","C",7.96233,80.98149,"Jayanthipura"],["Fuel Station","O",6.84008,80.09301],["Ceypetco Filling Station","C",6.28958,80.16161,"","24/7"],["Katukurunda Filling Station","C",6.56205,79.96891],["Lanka Filling Station","C",7.11559,80.05603,"Colombo-Kandy Road, Kalagedihena"],["Felix Pereira and Sons (Lanka IOC Fuel Filling Station)","I",6.9114,79.86488,"Alexandra place, Colombo 7","24/7"],["Cepetco","O",6.75741,81.2375,"","Mo-Su 05:00-22:00"],["IOC SHED","I",6.75662,81.23621,"","Mo-Su 05:00-22:00"],["Dandugama Ceypetco Fuals Station","C",7.10249,79.88388],["Shanti Jayakodi Fuel Mart","O",7.03501,79.99099,"Colombo - Kandy Road, Kirillawala"],["Lanka IOC Filling Station","I",7.07064,79.96184],["Lanka Filling Station","C",7.08447,80.07922,"Nelligahamula","06:00-22:00"],["Ceypetco Filling Station","C",7.03406,80.02713],["Ceypetco Petrol Shed","C",7.09346,79.98289],["Fuel Filling Station","O",6.68152,80.40131],["IOC gas station","I",6.68054,80.40024],["Fuel Filling Station","O",6.67879,80.40227],["Fuel Filling Station","O",6.6824,80.40308],["Fuel Filling Station","O",7.9645,81.33755],["Laugfs","L",6.90664,79.92933,"Dencil Kobbekaduwa Road, Koswatte"],["Fuel Filling Station","O",8.14509,81.43265],["Fuel Filling Station","O",6.03228,80.21753],["Dandugama Filling station","O",7.09949,79.88539],["Sinopec Filling Station","S",7.06497,79.89292,"Colombo - Negombo Road"],["Fuel Filling Station","O",7.08742,79.88998],["Lanka I O C","O",7.0844,79.89251],["Ceypetco Filling Station","C",9.15934,80.65611,"Oddusuddan"],["Lanka Filling Station","C",7.11976,79.91836],["Fuel Filling Station","O",7.12213,79.87866],["Lanka Filling Station","C",7.15788,79.87255,"Canada Friendship Road, 18th Mile Post Junction"],["Nawagamuwa Gas Station","O",6.92349,80.01975,"Colombo-Hanwella Low Level Road, Nawagamuwa"],["IOC Filling Station","I",6.26048,80.49198,"Galle - Deniyaya Road, Morawaka"],["Ceypetco","C",6.12246,81.02614],["Ambalantota Filling Station","O",6.1228,81.02536],["Fuel Filling Station","O",7.75168,81.56742],["Lanka Filling Station","C",7.78469,81.59188],["Fuel Filling Station","O",7.69358,81.64959],["MPCS, Chenkaladi","C",7.78367,81.59329],["Petrol Station","O",9.71831,79.99643],["Petrol Set MPCS Paddipalai","C",7.6048,81.71239],["Co-op Petrol Station","C",7.67143,81.73464],["Wadduwa Filling Station","C",6.66656,79.92903,"Wadduwa"],["Kiran Filling Station","O",7.86169,81.53911,"Trincomalee Road, Kiran"],["Lanka IOC","I",5.94883,80.53912,"Anagarika Dharmapala Mawatha, Matara"],["Fuel Filling Station","O",8.33964,80.41142],["Ceypetco Filling Station","C",7.48989,80.35937],["Fuel Filling Station","O",7.48304,80.35358],["Lanka Petrol","O",7.48168,80.36053],["Fuel Filling Station","O",7.49552,80.36866],["Fuel Filling Station","O",6.92872,79.87772],["Lanka IOC Filling Station","I",6.92949,79.87774],["Fuel Filling Station","O",8.71048,80.48235],["Ceypetco Filling Station","C",8.72255,80.48773],["Lanka IOC","I",6.89149,79.92863],["Lanka IOC","I",6.89587,79.86031],["Fuel Filling Station","O",6.93491,79.8674,"Pradeepa Road"],["Fuel Filling Station","O",6.04838,80.21023],["Ceypetco","C",6.8871,79.85778],["Lanka Filling Station","C",6.92411,79.86816,"P De S Kularatne Mawatha, Maradana"],["Badulla Petrol Station","O",6.98664,81.05755,"","24/7"],["Lanka IOC","I",6.95927,79.86008],["Puliyankulama Fuel Station","O",8.37752,80.42659],["Ceypetco Filling Station","C",8.3255,80.36649],["IOC Filling Station","I",6.04898,80.21034],["IOC Filling Station","I",6.04894,80.2104],["Ceypetco Filling Station","C",6.0338,80.24549],["Lanka IOC Filling Station","I",6.05436,80.22836],["Fuel Filling Station","O",9.66064,80.0275],["Fuel Filling Station","O",7.29457,80.63609],["IOC","I",7.29686,80.63673],["Lanka Filling Station Hikkaduwa","C",6.13996,80.10004],["Ceypetco","C",7.80553,79.82526,"Mundalama"],["CEYPETCO Fuel Station","C",7.50926,79.82923,"Colombo-Chilaw Road"],["Ceypetco","C",7.57689,79.79491],["LANKA IOC Filling Station","I",7.26258,79.85726,"Colombo-Negombo Road"],["Makandyra JAI Gas Station","O",7.32541,79.9875],["Ceypetco","C",7.3453,79.84045,"Wennappuwa"],["CO-OP Filling Station","O",7.62572,80.24245,"Puttalam Road, Wariyapola","24/7"],["Lanka IOC","I",7.61787,80.24806,"Kurunegala Road, Wariyapola","24/7"],["Fuel Filling Station","O",7.53475,80.1881],["Fuel Filling Station","O",7.32527,80.06795],["Ceypetco","C",7.33163,80.29566,"Ambepussa-Kurunegala Road, polgahawela","24/7"],["Lanka Filling Station","C",9.39316,80.4079],["IOC lanka","I",7.75786,80.57004,"Kurunegala-Dambulla Road, Galewela"],["Lanka IOC","I",7.99724,80.92797],["Ceypetco","C",7.65006,81.74545],["Ceypetco","C",8.32392,81.29997],["Lanka Fuel Station","C",8.55322,81.19233],["Lanka IOC","I",8.44125,81.26244],["Ceypetco","C",7.25335,79.85474,"Chilaw Colombo Rd"],["Ceypetco","C",7.24528,80.35627],["Lanka Ioc","I",7.24655,80.34205],["Morawaka Filling Station","I",6.84304,79.96134,"Kottawa"],["Ceypetco - Saliyawewa Fuel Station","C",8.19402,80.09418],["Lanka IOC Filling Station","I",8.03317,79.86749],["Fuel Filling Station","O",7.93226,80.24342],["Ceypetco","C",8.50245,81.19137],["Lanka IOC","I",8.5003,81.19143],["Fuel Filling Station","O",8.35381,80.43271],["Fuel Filling Station","O",8.04742,80.28294],["Fuel Filling Station","O",8.13323,80.55774],["Ceypetco Filling Station","C",7.65116,79.98909],["Fuel Filling Station","O",6.79132,79.88611],["Sinopec filling station","S",7.86336,80.65145,"Jaffna - Kandy Road, Dambulla","24/7"],["Fuel Filling Station","O",7.29367,81.69216],["Saman Enterprises","O",7.29257,81.69074],["Rathgama Coorperative Filling Station","C",6.09081,80.14204],["Ceypetco - Filling Station","C",6.68071,80.39985,"Bandaranayake Mawatha, Ratnapura"],["Lanka IOC Filling Station","I",8.62806,81.20496],["Fuel Filling Station","O",9.12704,80.32812],["Fuel Filling Station","O",9.12698,80.32805],["Litro Gas Lanka","O",8.67105,80.47722],["Fuel Filling Station","O",7.99009,80.26845],["Fuel Filling Station","O",5.99326,80.30972,"Colombo-Matara Road, Habaraduwa"],["Ceypetco","C",6.81909,79.87422],["Ceypetco Filling Station","C",7.27934,80.67875,"Kandy - Mahiyanganaya- Padiyathalawa Road, Kundasale"],["Ceypetco Ahangama","C",5.96927,80.36965],["Lanka IOC Filling Station","I",7.17109,79.82488],["RTS Fuel Station","O",6.71591,80.38467,"Colombo - Ratnapura Road, Hidellana"],["Lanka IOC","I",7.90768,80.6736,"Kurunegala-Habarana Road"],["CEYPETCO Lanka Filling Station","C",7.92143,81.18129],["Thinara Filling Station","O",6.79113,79.90119],["Fuel Filling Station","O",6.79145,79.88602],["Fuel Filling Station","O",6.79148,79.88616],["Ceypetco","C",6.27457,80.13805],["Fuel Filling Station","O",8.01002,80.27072],["Fuel Filling Station","O",8.05561,80.35518],["Lanka IOC","I",6.88257,79.86953,"Sri Sambuddhathva Jayanthi Mawatha, Havelock Town","24/7"],["Lanka IOC","I",6.91149,79.87719,"Dudley Senanayake Mawatha, Colombo"],["Ceypetco","C",6.92795,79.8497],["Fuel Filling Station","O",7.27943,80.61999],["Ceypetco","C",6.91551,79.86498,"Alexandra Place, Colombo 07"],["Ceypetco - Lanka Filling Station","C",6.86624,79.86275,"Galle Road, Wellawatte"],["Kandambi Filling Station","C",6.08074,80.56652,"Matara - Kamburupitiya Road, Kamburupitiya"],["Co operative Filling Station","C",6.07907,80.5652,"Matara - Kamburupitiya Road, Kamburupitiya"],["Lanka Filling Station - Hemmathagama","C",7.17332,80.50216],["Fuel Filling Station","O",6.80218,79.92257],["Lanka IOC","I",6.71697,80.06266],["Ceypetco","C",7.17223,80.50036],["IOC Gas Station","I",7.33963,80.99196,"Mahiyanganaya"],["Lanka IOC","I",6.85253,80.2622],["Lanka Filling Station","C",6.24873,80.1499,"Wanduramba - Mapalagama - Yakkatuwa Road"],["Lanka IOC","I",6.89488,79.85482,"Galle Road, Bambalapitiya","24/7"],["Ceypetco Filling Station","C",7.98669,80.96067],["Ceypetco","C",6.29661,80.54216,"Kotapola"],["Lanka IOC","I",5.94439,80.52539],["Laugfs","L",6.03399,80.23617],["Lanka Filling Station","C",6.90232,79.91741,"New Kandy Road, Battaramulla"],["Litro Fuels Welipenna - Site A","O",6.46793,80.07948,"Southern Expressway, Welipenna"],["Sinopec Filling Station - Bulathsinhala","S",6.65493,80.17544],["Diesel Tank","O",6.07562,80.93651],["A&J Filling Station","O",7.47804,80.62347],["Lanka IOC","I",7.47935,80.62307,"Jaffna - Kandy Road, Mandandawela"],["Fuel Filling Station","O",6.52803,79.9789],["Lanka Filling Station - BKJ Petroleum","C",6.65705,80.70283],["Ceypetco","C",6.54791,79.97234],["Ceypetco","C",6.16951,80.17964],["IOC Filling Station","I",6.10021,80.47698],["Feul Fillng Station","O",7.80681,81.56825],["Zainab Fuel Station","O",7.77104,81.61169],["Sinopec Filling Station","S",7.37161,81.81986,"Mavadippalli"],["Fuel Filling Station","O",9.67151,80.09876],["wilgoda fueling station","O",7.48898,80.35029],["Fuel Filling Station","O",7.68919,81.72397],["Fuel Filling Station","O",8.28096,80.71592],["Pamburana Fuel Station","O",5.9464,80.53086],["CEYPETCO Fuel Station","C",5.94394,80.46164],["Ceypetco","C",7.3287,80.02226],["Fuel Filling Station","O",6.92471,80.55543],["Lanka IOC Filling station (Hasanthi Fuel Station)","I",6.71384,80.67683],["Fuel Filling Station","O",7.52071,80.33094],["Fuel Filling Station","O",7.52062,80.3309],["Ceypetco","C",8.54695,80.82969],["Fuel Filling Station","O",6.8777,79.98883],["Fuel Filling Station","O",7.93543,81.02811],["Fuel Filling Station","O",6.92549,79.91286],["Ceypetco","C",6.03203,80.24004],["Fuel Filling Station","O",5.94572,80.55629,"New Tangalle Road, Matara"],["CK Gonzaga Filling Station","C",7.72952,81.67342],["Lanka Filling Station","C",7.96237,80.98145,"Jayanthipura"],["Dandugama Ceypetco Fuals Station","C",7.10246,79.88384],["Ceypetco Petrol Shed","C",7.09344,79.98289],["Fuel Filling Station","O",7.96451,81.33755],["Lanka Filling Station","C",7.11974,79.91832],["Lanka Filling Station","C",7.15783,79.87249,"Canada Friendship Road, 18th Mile Post Junction"],["Ambalantota Filling Station","O",6.1228,81.02531],["Lanka IOC","I",5.94885,80.53911,"Anagarika Dharmapala Mawatha, Matara"],["Fuel Filling Station","O",8.33966,80.41139],["Ceypetco Filling Station","C",7.4899,80.35935],["Fuel Filling Station","O",7.48306,80.35357],["Fuel Filling Station","O",7.49552,80.36864],["Fuel Filling Station","O",8.71047,80.48233],["Ceypetco Filling Station","C",8.72242,80.48769],["Puliyankulama Fuel Station","O",8.37755,80.42652],["Ceypetco Filling Station","C",8.32537,80.36635],["Fuel Filling Station","O",9.66066,80.02748],["Fuel Filling Station","O",7.2946,80.63605],["Lanka Filling Station Hikkaduwa","C",6.13995,80.10004],["CEYPETCO Fuel Station","C",7.50924,79.82922,"Colombo-Chilaw Road"],["LANKA IOC Filling Station","I",7.26265,79.85722,"Colombo-Negombo Road"],["Lanka IOC","I",7.61785,80.24802,"Kurunegala Road, Wariyapola","24/7"],["Fuel Filling Station","O",7.32524,80.06794],["IOC lanka","I",7.75784,80.57003,"Kurunegala-Dambulla Road, Galewela"],["Lanka IOC Filling Station","I",8.03329,79.86748],["Ceypetco","C",8.50242,81.19132],["Lanka IOC","I",8.50024,81.19143],["Ceypetco Filling Station","C",7.65113,79.98909],["Fuel Filling Station","O",7.29372,81.69215],["Fuel Filling Station","O",5.99324,80.30972,"Colombo-Matara Road, Habaraduwa"],["Lanka Filling Station - Hemmathagama","C",7.17331,80.50214],["Ceypetco","C",6.84019,79.86711],["Ceypetco","C",6.34566,80.5593],["Lanka Filling Station","C",6.90237,79.91741,"New Kandy Road, Battaramulla"],["Lanka IOC","I",7.47933,80.62303,"Jaffna - Kandy Road, Mandandawela"],["Fuel Filling Station","O",9.67152,80.09874],["Ceypetco","C",8.32035,80.38982],["Fuel Filling Station","O",6.92545,79.91285]];
+    const SL_EV_RAW = [["EV Fast Charging Station","E",6.91406,79.87985,"Kotta Road, Borella","",""],["Spark EV Electric Car Rapid Charging Point","E",6.04242,80.19528,"Colombo-Galle Road, Galle","",""],["Spark EV Electric Car Rapid Charging Point","E",6.85029,79.86877,"Dhammalankara Mawatha, Dehiwala","",""],["RTS Fuel Station","E",6.71595,80.38473,"Colombo - Ratnapura Road, Hidellana","",""],["ChergeNET Fast Charger","E",6.93009,79.86067,"Trace Lane, Maradana","",""],["Fast Charging Station","E",6.8387,79.97886,"High Level Road, Kottawa","",""],["EV Fast Charging Station","E",6.8528,80.0366,"High Level Road, Godagama","","CHADEMO"],["EV Fast Charging Station","E",6.90677,79.92218,"Udumulla road, Battaramulla","",""],["EV Charging Station","E",7.43669,79.83101,"Colombo-Chilaw Road, Koswadiya","",""],["EV Charging Station","E",6.0679,80.22793,"Karapitiya - Labuduwa Road, Karapitiya","",""],["Laugfs EV charging Station","E",6.8856,79.86587,"Sri Lanka","",""],["Ev point","E",6.0518,80.25789,"Sri Lanka","",""],["EV Charging Station","E",6.11617,81.09057,"Sri Lanka","",""],["EV Charging Station","E",7.44082,79.83046,"Sri Lanka","",""],["EV Charging Station","E",7.32452,80.66164,"Sri Lanka","",""],["EV Charging Station","E",7.23639,80.20773,"Sri Lanka","",""],["EV Charging Station","E",6.64459,80.70068,"Sri Lanka","",""],["EV Charging Station","E",8.31766,80.3943,"Sri Lanka","",""],["EV Charging Station","E",7.27107,80.60455,"Sri Lanka","",""],["EV Charging Station","E",7.25176,80.43693,"Sri Lanka","",""],["EV Charging Station","E",6.81995,79.88009,"Sri Lanka","",""],["EV Charging Station","E",6.79534,79.88708,"Sri Lanka","",""],["EV Charging Station","E",7.26341,80.54757,"Sri Lanka","",""],["EV Charging Station","E",6.93971,80.16255,"Sri Lanka","",""],["EV Charging Station","E",7.25641,79.856,"Sri Lanka","",""],["EV Charging Station","E",7.18683,79.85962,"Sri Lanka","",""],["EV Charging Station","E",7.06959,79.89403,"Sri Lanka","",""],["EV Charging Station","E",7.25632,80.40803,"Sri Lanka","",""],["EV Charging Station","E",6.33467,80.85881,"Sri Lanka","",""],["Car Charging Station","E",6.99202,79.9389,"Sri Lanka","",""],["EV Charging Station","E",6.96349,79.89616,"Sri Lanka","",""],["EV Charging Station","E",5.95671,80.53198,"Sri Lanka","",""],["EV Charging Station","E",7.03375,79.89872,"Sri Lanka","",""],["EV Charging Station","E",6.92731,79.86236,"Sri Lanka","",""],["EV Charging Station","E",6.71162,79.90433,"Sri Lanka","",""],["EV Charging Station","E",6.92447,79.91409,"Sri Lanka","",""],["EV Charging Station","E",6.83955,79.97263,"Sri Lanka","",""],["EV Charging Station","E",7.02066,79.97271,"Sri Lanka","",""],["EV Charging Station","E",6.90257,79.91314,"Sri Lanka","",""],["EV Charging Station","E",6.44127,81.3016,"Sri Lanka","",""],["EV Charging Station","E",7.00236,79.9543,"Sri Lanka","",""],["Electricity board","E",6.9509,79.87782,"Sri Lanka","",""],["EV Charging Station","E",7.49184,80.34856,"Sri Lanka","",""],["Ceylon Electricity Board","E",6.84488,79.94081,"Sri Lanka","",""],["Genso","E",6.46837,80.07929,"Sri Lanka","",""],["EV Charging Station","E",6.46956,80.07678,"Sri Lanka","",""],["EV Charging Station","E",6.96591,80.77197,"Sri Lanka","",""],["EV Charging Station","E",6.91732,79.84918,"Sri Lanka","",""],["EV Charging Station","E",6.91185,79.85468,"Sri Lanka","",""],["EV Charging Station","E",7.28605,80.62902,"Sri Lanka","",""],["Keells karapitiya","E",6.06368,80.22187,"Sri Lanka","",""],["Ather Grid Charging station","E",6.33703,80.84465,"Sri Lanka","",""],["Ather Grid Charging station","E",6.71902,80.07016,"Sri Lanka","",""],["Ather Grid Charging station","E",6.70944,79.91971,"Sri Lanka","",""],["Ather Grid Charging station","E",6.91199,79.85623,"Sri Lanka","",""],["Ather Grid Charging station","E",6.92224,79.87011,"Sri Lanka","",""],["Ather Grid Charging station","E",6.96246,79.88136,"Sri Lanka","",""],["Ather Grid Charging station","E",7.01103,79.96613,"Sri Lanka","",""],["Ather Grid Charging station","E",6.94861,80.21368,"Sri Lanka","",""],["Ather Grid Charging station","E",7.49094,80.35822,"Sri Lanka","",""],["Ather Grid Charging station","E",9.66046,80.03845,"Sri Lanka","",""],["EV Charging Station","E",5.93733,80.52399,"Sri Lanka","",""],["EV Charging Station","E",5.94851,80.54547,"Sri Lanka","",""],["EV Charging Station","E",6.03729,80.22608,"Sri Lanka","",""],["EV Charging Station","E",6.92931,79.8611,"Sri Lanka","",""],["EV Charging Station","E",6.02289,80.79581,"Sri Lanka","",""],["EV Charging Station","E",6.03702,80.22996,"Sri Lanka","",""]];
+
+    const SEEDED_FUEL = SL_FUEL_RAW.map((r, i) => ({
+      id: `sl-${i}`, name: r[0], brand: BRAND_CODE_MAP[r[1]] || "Other",
+      lat: r[2], lng: r[3], address: r[4] || "Sri Lanka", hours: r[5] || "වේලාව සඳහන් නැත", kind: "fuel"
+    }));
+    const SEEDED_EV = SL_EV_RAW.map((r, i) => ({
+      id: `ev-${i}`, name: r[0], brand: "EV Charging",
+      lat: r[2], lng: r[3], address: r[4] || "Sri Lanka", hours: r[5] || "වේලාව සඳහන් නැත", meta: r[6] || "", kind: "ev"
+    }));
+    const SEEDED_STATIONS = [...SEEDED_FUEL, ...SEEDED_EV];
+
+    const P92_HISTORY = [
+      { date: "Mar 1", price: 293 }, { date: "Mar 10", price: 317 }, { date: "Apr 1", price: 398 },
+      { date: "May 3", price: 410 }, { date: "May 31", price: 434 }, { date: "Jun 30", price: 414 },
+      { date: "Aug 31", price: 399 }, { date: "Oct 1", price: 414 }, { date: "Nov 2", price: 424 },
+      { date: "Nov 30", price: 394 }
+    ];
+
+    // --- State ---
+    function loadFromStorage(k, fb) {
+      try { const r = localStorage.getItem(k); return r ? JSON.parse(r) : JSON.parse(JSON.stringify(fb)); }
+      catch (_) { return JSON.parse(JSON.stringify(fb)); }
+    }
+    function saveToStorage(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) {} }
+
+    let prices = loadFromStorage("lankafuel_prices", DEFAULT_PRICES);
+    let reports = loadFromStorage("lankafuel_reports", {});
+    let userSpots = loadFromStorage("lankafuel_user_spots", []);
+    let savedQrs = loadFromStorage("lankafuel_saved_qrs", []);
+    let stations = [...userSpots, ...SEEDED_STATIONS];
+    let selectedBrand = "All";
+    let selectedFuel = "p92";
+    let searchQuery = "";
+    let userLocation = { lat: 6.7991, lng: 79.8767, label: "Moratuwa" };
+    let calcMode = "litres";
+    let pinMode = false;
+    let addSpotMode = false;
+    let addSpotCoords = null;
+    let trendChartInstance = null;
+    let lastFilteredList = [];
+    let reportDraft = { stationId: null, stock: "Available", queue: "None", card: "Unknown", discount: 0 };
+
+    // --- Helpers ---
+    let toastTimer = null;
+    function showToast(msg, isErr = false) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.className = `fixed top-28 left-1/2 -translate-x-1/2 z-[80] text-xs font-bold px-4 py-2.5 rounded-2xl shadow-xl flex items-center gap-2 max-w-[90vw] text-center ${
+        isErr ? "bg-rose-700 text-white" : "glass-bar text-white"
+      }`;
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.add("hidden"), 2900);
+    }
+    function escapeHtml(s) {
+      return String(s || "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" })[c]);
+    }
+    function getBrandMeta(b) { return BRANDS.find(x => x.id === b) || BRANDS[BRANDS.length - 1]; }
+    function getStationPrice(st, fId) {
+      if (st.brand === "EV Charging") return null;
+      const t = prices.brands[st.brand] || prices.brands["Other"];
+      const base = t ? t[fId] : null;
+      if (base == null) return null;
+      const d = reports[st.id] && Number(reports[st.id].discount) > 0 ? Number(reports[st.id].discount) : 0;
+      return Math.max(0, base - d);
+    }
+    function haversineKm(a1, o1, a2, o2) {
+      const R = 6371, dA = (a2 - a1) * Math.PI / 180, dO = (o2 - o1) * Math.PI / 180;
+      const a = Math.sin(dA / 2) ** 2 + Math.cos(a1 * Math.PI / 180) * Math.cos(a2 * Math.PI / 180) * Math.sin(dO / 2) ** 2;
+      return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+    function openModal(id) { const m = document.getElementById(id); m.classList.remove("hidden"); m.classList.add("flex"); }
+    function closeModal(id) { const m = document.getElementById(id); m.classList.add("hidden"); m.classList.remove("flex"); }
+
+    // --- Tab Switching ---
+    function switchTab(tab) {
+      document.querySelectorAll(".tab-view").forEach(v => v.classList.remove("active"));
+      document.getElementById(`view-${tab}`).classList.add("active");
+      document.querySelectorAll(".nav-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === tab));
+      if (tab === "map") setTimeout(() => map.invalidateSize(), 120);
+      if (tab === "prices") renderPriceView();
+      if (tab === "calc") renderCalculator();
+      if (tab === "qr") renderSavedQrs();
+    }
+    document.querySelectorAll(".nav-btn").forEach(b => b.addEventListener("click", () => switchTab(b.dataset.tab)));
+
+    // --- Map Init ---
+    const map = L.map("map", { zoomControl: false, preferCanvas: true }).setView([7.8731, 80.7718], 7);
+    L.control.zoom({ position: "bottomright" }).addTo(map);
+    const canvasRenderer = L.canvas({ padding: 0.4 });
+    L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}", {
+      attribution: "Tiles &copy; Esri &mdash; OpenStreetMap contributors",
+      maxZoom: 18
+    }).addTo(map);
+    const markersLayer = L.layerGroup().addTo(map);
+    const userMarkerLayer = L.layerGroup().addTo(map);
+    const markerById = {};
+
+    function updateUserPin() {
+      userMarkerLayer.clearLayers();
+      const icon = L.divIcon({
+        className: "",
+        html: `<div style="width:15px;height:15px;border-radius:9999px;background:#0ea5e9;border:3px solid #fff;box-shadow:0 0 0 6px rgba(14,165,233,0.3);"></div>`,
+        iconSize: [15, 15], iconAnchor: [7.5, 7.5]
+      });
+      L.marker([userLocation.lat, userLocation.lng], { icon })
+        .bindTooltip(`ඔබ: ${escapeHtml(userLocation.label)}`, { direction: "top" })
+        .addTo(userMarkerLayer);
+    }
+
+    // --- Filtering & Rendering ---
+    function getFiltered() {
+      const q = searchQuery.trim().toLowerCase();
+      return stations.filter(st => {
+        if (selectedBrand !== "All" && st.brand !== selectedBrand) return false;
+        if (q && !`${st.name} ${st.brand} ${st.address}`.toLowerCase().includes(q)) return false;
+        return true;
+      }).map(st => ({
+        ...st,
+        distKm: haversineKm(userLocation.lat, userLocation.lng, st.lat, st.lng),
+        displayPrice: getStationPrice(st, selectedFuel)
+      })).sort((a, b) => a.distKm - b.distKm);
+    }
+
+    function renderFuelStrip() {
+      const fc = document.getElementById("fuelTypeChips");
+      fc.innerHTML = FUEL_TYPES.map(ft => `<button data-fuel="${ft.id}" class="px-2.5 py-1 rounded-full text-[10.5px] font-bold transition whitespace-nowrap ${
+        ft.id === selectedFuel ? "bg-amber-400 text-slate-950 shadow" : "bg-white/10 text-slate-200 hover:bg-white/20"
+      }">${ft.label}</button>`).join("");
+      fc.querySelectorAll("button").forEach(b => b.addEventListener("click", () => { selectedFuel = b.dataset.fuel; renderAll(); }));
+
+      const tk = document.getElementById("cheapestTicker");
+      const rows = ["Ceypetco", "Lanka IOC", "Sinopec"].map(b => ({ b, p: prices.brands[b]?.[selectedFuel] })).filter(r => r.p != null);
+      if (rows.length) {
+        const mn = Math.min(...rows.map(r => r.p));
+        tk.innerHTML = rows.map(r => `<span class="px-2 py-0.5 rounded-full whitespace-nowrap ${
+          r.p === mn ? "bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 font-bold" : "text-slate-300"
+        }">${r.b === "Lanka IOC" ? "IOC" : r.b}: <strong>Rs.${r.p}</strong></span>`).join("");
+      } else tk.innerHTML = "";
+    }
+
+    function renderBrandChips() {
+      const bc = document.getElementById("brandChips");
+      const counts = { All: stations.length };
+      stations.forEach(s => counts[s.brand] = (counts[s.brand] || 0) + 1);
+      bc.innerHTML = BRANDS.map(b => {
+        const active = b.id === selectedBrand;
+        return `<button data-brand="${b.id}" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-[11px] font-bold shadow-md border transition whitespace-nowrap shrink-0 ${
+          active ? "bg-slate-900 text-white border-slate-900" : "glass-light text-slate-800 border-white/80"
+        }">
+          ${b.id !== "All" ? `<span class="w-2 h-2 rounded-full" style="background:${b.color}"></span>` : ""}
+          <span>${b.label}</span>
+          <span class="text-[10px] opacity-75">${counts[b.id] || 0}</span>
+        </button>`;
+      }).join("");
+      bc.querySelectorAll("button").forEach(b => b.addEventListener("click", () => { selectedBrand = b.dataset.brand; renderAll(); }));
+    }
+
+    function statusBadges(rep) {
+      if (!rep) return "";
+      const sMap = { Available: ["තියෙනවා","bg-emerald-100 text-emerald-800"], Low: ["ටිකයි","bg-amber-100 text-amber-800"], Out: ["ඉවරයි","bg-rose-100 text-rose-800"] };
+      const qMap = { None: "පෝලිමක් නෑ", Short: "කෙටි පෝලිම", Long: "දිගු පෝලිම" };
+      const s = sMap[rep.stock] || sMap.Available;
+      return `<div class="flex flex-wrap gap-1 mt-1.5">
+        <span class="px-1.5 py-0.5 rounded text-[10px] font-bold ${s[1]}">${s[0]}</span>
+        <span class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-700">${qMap[rep.queue] || ""}</span>
+        ${rep.card === "Yes" ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-sky-100 text-sky-800">Card ✓</span>` : ""}
+        ${rep.card === "No" ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-orange-100 text-orange-800">Cash Only</span>` : ""}
+        ${Number(rep.discount) > 0 ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-violet-100 text-violet-800">-Rs.${rep.discount}/L</span>` : ""}
+      </div>`;
+    }
+
+    function popupHtml(st) {
+      const bm = getBrandMeta(st.brand);
+      const fo = FUEL_TYPES.find(f => f.id === selectedFuel);
+      const pStr = st.brand === "EV Charging" ? (st.meta ? `⚡ ${escapeHtml(st.meta)}` : "⚡ EV Charger") : (st.displayPrice != null ? `Rs. ${st.displayPrice} /L` : "—");
+      const gUrl = `https://www.google.com/maps/dir/?api=1&destination=${st.lat},${st.lng}`;
+      return `<div class="min-w-[210px] text-slate-900">
+        <div class="flex items-center justify-between gap-2 mb-1">
+          <span class="text-[10px] font-bold px-2 py-0.5 rounded-full text-white" style="background:${bm.color}">${escapeHtml(st.brand)}</span>
+          <span class="text-[11px] font-bold text-slate-500">${st.distKm.toFixed(1)} km</span>
+        </div>
+        <div class="text-sm font-extrabold leading-snug mb-0.5">${escapeHtml(st.name)}${st.userAdded ? ` <span class="text-[9px] bg-amber-100 text-amber-800 px-1 py-0.5 rounded font-bold">NEW</span>` : ""}</div>
+        <div class="text-[11px] text-slate-500 mb-2">${escapeHtml(st.address)}</div>
+        <div class="bg-slate-100 rounded-lg px-2.5 py-1.5 flex items-center justify-between mb-1.5">
+          <span class="text-[11px] font-semibold text-slate-600">${st.brand === "EV Charging" ? "Charge" : fo.label}</span>
+          <span class="text-xs font-extrabold">${pStr}</span>
+        </div>
+        ${statusBadges(reports[st.id])}
+        <div class="grid grid-cols-2 gap-1.5 mt-2.5">
+          <a href="${gUrl}" target="_blank" rel="noopener" class="text-center py-1.5 rounded-lg bg-slate-900 text-white text-[11px] font-bold no-underline">Directions ↗</a>
+          <button type="button" onclick="openReportModal('${st.id}')" class="py-1.5 rounded-lg bg-amber-500 text-slate-950 text-[11px] font-bold">Report</button>
+        </div>
+      </div>`;
+    }
+
+    function drawMarkers(list) {
+      markersLayer.clearLayers();
+      Object.keys(markerById).forEach(k => delete markerById[k]);
+      const zoom = map.getZoom();
+      const bounds = map.getBounds().pad(0.15);
+      if (zoom < 12) {
+        list.forEach(st => {
+          const bm = getBrandMeta(st.brand);
+          const m = L.circleMarker([st.lat, st.lng], {
+            renderer: canvasRenderer, radius: zoom >= 10 ? 6 : 4.5,
+            fillColor: bm.color, color: "#fff", weight: 1.5, opacity: 1, fillOpacity: 0.92
+          }).bindPopup(() => popupHtml(st)).addTo(markersLayer);
+          markerById[st.id] = m;
+        });
+      } else {
+        list.filter(st => bounds.contains([st.lat, st.lng])).forEach(st => {
+          const bm = getBrandMeta(st.brand);
+          const icon = L.divIcon({
+            className: "", html: `<div class="fuel-pin" style="width:30px;height:30px;background:${bm.color};">${bm.code}</div>`,
+            iconSize: [30, 30], iconAnchor: [15, 15]
+          });
+          const m = L.marker([st.lat, st.lng], { icon }).bindPopup(() => popupHtml(st)).addTo(markersLayer);
+          markerById[st.id] = m;
+        });
+      }
+    }
+
+    function renderAll() {
+      renderFuelStrip();
+      renderBrandChips();
+      const list = getFiltered();
+      lastFilteredList = list;
+      drawMarkers(list);
+
+      document.getElementById("mapCountLabel").textContent = `${list.length.toLocaleString()} spots`;
+      document.getElementById("headerSubtitle").textContent = `${SEEDED_FUEL.length} Fuel • ${SEEDED_EV.length} EV${userSpots.length ? ` • +${userSpots.length}` : ""} • No Login`;
+      document.getElementById("listSubtext").textContent = `${userLocation.label} සිට දුර අනුව • ${list.length} හමුවිය`;
+
+      const fo = FUEL_TYPES.find(f => f.id === selectedFuel);
+      const listEl = document.getElementById("stationList");
+      if (!list.length) {
+        listEl.innerHTML = `<div class="bg-white rounded-2xl border border-slate-200 p-8 text-center text-xs text-slate-500 font-semibold">මෙම filter එකට ස්ථාන හමුවුණේ නෑ.</div>`;
+        return;
+      }
+      listEl.innerHTML = list.slice(0, 100).map(st => {
+        const bm = getBrandMeta(st.brand);
+        const gUrl = `https://www.google.com/maps/dir/?api=1&destination=${st.lat},${st.lng}`;
+        return `<div class="bg-white border border-slate-200 rounded-2xl p-3 shadow-sm">
+          <div class="flex items-start justify-between gap-2">
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5 mb-0.5">
+                <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${bm.color}"></span>
+                <span class="text-[10px] font-bold uppercase text-slate-500">${escapeHtml(st.brand)}</span>
+                <span class="text-[10px] font-bold text-sky-700 bg-sky-50 px-1.5 rounded">${st.distKm.toFixed(1)} km</span>
+              </div>
+              <h3 class="text-sm font-extrabold text-slate-900 truncate">${escapeHtml(st.name)}${st.userAdded ? ` <span class="text-[9px] bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded font-bold">NEW</span>` : ""}</h3>
+              <p class="text-[11px] text-slate-500 truncate">${escapeHtml(st.address)}</p>
+            </div>
+            <div class="text-right shrink-0">
+              ${st.brand === "EV Charging"
+                ? `<div class="text-xs font-extrabold text-emerald-700">⚡ EV</div><div class="text-[9px] text-slate-400">${escapeHtml(st.meta || "Charge")}</div>`
+                : `<div class="text-sm font-extrabold text-slate-900">${st.displayPrice != null ? `Rs.${st.displayPrice}` : "—"}</div><div class="text-[10px] text-slate-400">${fo.short}/L</div>`}
+            </div>
+          </div>
+          ${statusBadges(reports[st.id])}
+          <div class="grid grid-cols-3 gap-1.5 mt-2.5 pt-2.5 border-t border-slate-100">
+            <button type="button" onclick="focusOnMap('${st.id}')" class="py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-[11px] font-bold">Map ↗</button>
+            <a href="${gUrl}" target="_blank" rel="noopener" class="text-center py-1.5 rounded-xl bg-slate-900 text-white text-[11px] font-bold no-underline">Go ↗</a>
+            <button type="button" onclick="openReportModal('${st.id}')" class="py-1.5 rounded-xl bg-amber-100 text-amber-900 text-[11px] font-bold">Report</button>
+          </div>
+        </div>`;
+      }).join("");
+    }
+
+    window.focusOnMap = function(id) {
+      const st = lastFilteredList.find(x => x.id === id);
+      if (!st) return;
+      switchTab("map");
+      setTimeout(() => {
+        map.flyTo([st.lat, st.lng], 15, { duration: 0.6 });
+        setTimeout(() => { if (markerById[id]) markerById[id].openPopup(); }, 680);
+      }, 160);
+    };
+
+    // --- Price View ---
+    function renderPriceView() {
+      document.getElementById("priceUpdatedTag").textContent = prices.updatedAt || "Dec 2026";
+      const tb = document.getElementById("priceTableBody");
+      tb.innerHTML = FUEL_TYPES.map(ft => {
+        const c = prices.brands["Ceypetco"]?.[ft.id], i = prices.brands["Lanka IOC"]?.[ft.id], s = prices.brands["Sinopec"]?.[ft.id];
+        const vals = [c, i, s].filter(v => v != null), mn = vals.length ? Math.min(...vals) : null;
+        const cell = v => v == null ? `<span class="text-slate-300">—</span>` : `<span class="${v === mn && vals.length > 1 ? "font-extrabold text-emerald-700" : "font-semibold"}">Rs.${v}</span>`;
+        return `<tr><td class="px-3.5 py-3 font-bold text-slate-800">${ft.label}</td><td class="px-3 py-3">${cell(c)}</td><td class="px-3 py-3">${cell(i)}</td><td class="px-3 py-3">${cell(s)}</td></tr>`;
+      }).join("");
+      document.getElementById("jsonPriceInput").value = JSON.stringify(prices, null, 2);
+
+      const ctx = document.getElementById("trendChart");
+      if (trendChartInstance) trendChartInstance.destroy();
+      trendChartInstance = new Chart(ctx, {
+        type: "line",
+        data: {
+          labels: P92_HISTORY.map(h => h.date),
+          datasets: [{ label: "Petrol 92", data: P92_HISTORY.map(h => h.price), borderColor: "#e11d48", backgroundColor: "rgba(225,29,72,0.1)", fill: true, tension: 0.3, pointRadius: 3.5 }]
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } },
+          scales: { y: { ticks: { callback: v => "Rs." + v, font: { size: 10 } } }, x: { ticks: { font: { size: 10 } }, grid: { display: false } } }
+        }
+      });
+    }
+
+    // --- Calculator ---
+    const calcFuel = document.getElementById("calcFuel");
+    calcFuel.innerHTML = FUEL_TYPES.map(ft => `<option value="${ft.id}">${ft.label}</option>`).join("");
+    function renderCalculator() {
+      const fId = calcFuel.value || "p92";
+      const amt = Math.max(0, parseFloat(document.getElementById("calcAmount").value) || 0);
+      document.getElementById("calcAmountLabel").textContent = calcMode === "litres" ? "ලීටර් ගණන (L)" : "මුදල (Rs.)";
+      const picks = calcMode === "litres" ? [5, 10, 20, 40] : [1000, 3000, 5000, 10000];
+      const qk = document.getElementById("calcQuickPicks");
+      qk.innerHTML = picks.map(p => `<button type="button" data-p="${p}" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold">${calcMode === "litres" ? `${p} L` : `Rs.${p.toLocaleString()}`}</button>`).join("");
+      qk.querySelectorAll("button").forEach(b => b.addEventListener("click", () => { document.getElementById("calcAmount").value = b.dataset.p; renderCalculator(); }));
+
+      const rows = ["Ceypetco", "Lanka IOC", "Sinopec"].map(brand => {
+        const rate = prices.brands[brand]?.[fId];
+        return rate ? { brand, rate, val: calcMode === "litres" ? amt * rate : amt / rate } : null;
+      }).filter(Boolean);
+      const res = document.getElementById("calcResults");
+      if (!rows.length || amt <= 0) { res.innerHTML = ""; return; }
+      const best = calcMode === "litres" ? Math.min(...rows.map(r => r.val)) : Math.max(...rows.map(r => r.val));
+      res.innerHTML = rows.map(r => {
+        const isBest = r.val === best, bm = getBrandMeta(r.brand), diff = calcMode === "litres" ? r.val - best : best - r.val;
+        return `<div class="flex items-center justify-between p-3.5 rounded-2xl border ${isBest ? "bg-emerald-50 border-emerald-300" : "bg-slate-50 border-slate-200"}">
+          <div class="flex items-center gap-2.5">
+            <span class="w-3 h-3 rounded-full" style="background:${bm.color}"></span>
+            <div>
+              <div class="text-xs font-extrabold">${r.brand} ${isBest ? `<span class="text-[10px] text-emerald-700 font-bold">Best</span>` : ""}</div>
+              <div class="text-[10.5px] text-slate-500">Rs.${r.rate} / L</div>
+            </div>
+          </div>
+          <div class="text-right">
+            <div class="text-sm font-extrabold">${calcMode === "litres" ? `Rs. ${r.val.toLocaleString("en-US",{maximumFractionDigits:0})}` : `${r.val.toFixed(2)} L`}</div>
+            ${diff > 0.01 ? `<div class="text-[10px] text-rose-600 font-bold">${calcMode === "litres" ? `+Rs.${diff.toLocaleString("en-US",{maximumFractionDigits:0})}` : `-${diff.toFixed(2)} L`}</div>` : ""}
+          </div>
+        </div>`;
+      }).join("");
+    }
+
+    // --- QR Vault ---
+    function renderSavedQrs() {
+      const c = document.getElementById("savedQrContainer");
+      if (!savedQrs.length) {
+        c.innerHTML = `<div class="border-2 border-dashed border-slate-200 rounded-2xl p-5 text-center text-xs text-slate-500">තාම QR එකක් save කරලා නෑ. <strong>fuelpass.gov.lk</strong> එකෙන් QR එක screenshot කරලා උඩින් upload කරන්න.</div>`;
+        return;
+      }
+      c.innerHTML = savedQrs.map(q => `<div class="border border-slate-200 rounded-2xl p-2.5 bg-slate-50 flex items-center gap-3">
+        <img src="${q.dataUrl}" alt="${escapeHtml(q.label)}" class="w-16 h-16 object-cover rounded-xl border border-slate-200 bg-white cursor-pointer shrink-0" onclick="openQrFullscreen('${q.id}')" />
+        <div class="flex-1 min-w-0">
+          <div class="text-xs font-extrabold text-slate-900 truncate">${escapeHtml(q.label)}</div>
+          <div class="text-[10px] text-slate-500">Saved privately on this phone</div>
+          <div class="flex gap-1.5 mt-1.5">
+            <button type="button" onclick="openQrFullscreen('${q.id}')" class="px-3 py-1 rounded-lg bg-violet-600 text-white text-[10px] font-bold">Full Screen</button>
+            <button type="button" onclick="deleteSavedQr('${q.id}')" class="px-2.5 py-1 rounded-lg bg-rose-100 text-rose-700 text-[10px] font-bold">Delete</button>
+          </div>
+        </div>
+      </div>`).join("");
+    }
+    window.openQrFullscreen = function(id) {
+      const q = savedQrs.find(x => x.id === id);
+      if (!q) return;
+      document.getElementById("qrFullTitle").textContent = q.label;
+      document.getElementById("qrFullImg").src = q.dataUrl;
+      const fs = document.getElementById("qrFullscreen");
+      fs.classList.remove("hidden"); fs.classList.add("flex");
+    };
+    window.deleteSavedQr = function(id) {
+      savedQrs = savedQrs.filter(x => x.id !== id);
+      saveToStorage("lankafuel_saved_qrs", savedQrs);
+      renderSavedQrs(); showToast("QR ඉවත් කළා.");
+    };
+    document.getElementById("closeQrFullscreen").addEventListener("click", () => {
+      const fs = document.getElementById("qrFullscreen");
+      fs.classList.add("hidden"); fs.classList.remove("flex");
+    });
+    document.getElementById("qrFileInput").addEventListener("change", e => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const label = document.getElementById("qrLabelInput").value.trim() || `Fuel Pass QR ${savedQrs.length + 1}`;
+      const reader = new FileReader();
+      reader.onload = ev => {
+        const img = new Image();
+        img.onload = () => {
+          const maxD = 900; let w = img.width, h = img.height;
+          if (w > maxD || h > maxD) { const sc = maxD / Math.max(w, h); w = Math.round(w * sc); h = Math.round(h * sc); }
+          const cv = document.createElement("canvas"); cv.width = w; cv.height = h;
+          const ctx = cv.getContext("2d"); ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, w, h); ctx.drawImage(img, 0, 0, w, h);
+          savedQrs.unshift({ id: `qr-${Date.now()}`, label, dataUrl: cv.toDataURL("image/jpeg", 0.88) });
+          saveToStorage("lankafuel_saved_qrs", savedQrs);
+          document.getElementById("qrLabelInput").value = ""; e.target.value = "";
+          renderSavedQrs(); showToast(`"${label}" save කළා!`);
+        };
+        img.src = ev.target.result;
+      };
+      reader.readAsDataURL(file);
+    });
+
+    function updateSmsLink() {
+      const v = document.getElementById("smsVehicleInput").value.replace(/\s+/g, "").toUpperCase();
+      const body = `Fuel Bal ${v || "WPCAA1234"}`;
+      document.getElementById("btnOpenSms").href = `sms:0766220000?body=${encodeURIComponent(body)}`;
+      return body;
+    }
+    document.getElementById("smsVehicleInput").addEventListener("input", updateSmsLink);
+    document.getElementById("btnCopySms").addEventListener("click", () => {
+      const txt = updateSmsLink();
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(txt).then(() => showToast(`Copied: ${txt}`)).catch(() => fallbackCopy(txt));
+      } else fallbackCopy(txt);
+    });
+    function fallbackCopy(txt) {
+      const ta = document.createElement("textarea"); ta.value = txt; document.body.appendChild(ta); ta.select();
+      try { document.execCommand("copy"); showToast(`Copied: ${txt}`); } catch (_) {}
+      document.body.removeChild(ta);
+    }
+
+    // --- Report Modal ---
+    function syncReportBtns() {
+      document.querySelectorAll("#reportStockBtns button").forEach(b => b.className = `py-2.5 rounded-xl border font-bold transition ${b.dataset.stock === reportDraft.stock ? "bg-slate-900 text-white border-slate-900" : "bg-slate-50 text-slate-700 border-slate-200"}`);
+      document.querySelectorAll("#reportQueueBtns button").forEach(b => b.className = `py-2.5 rounded-xl border font-bold transition ${b.dataset.queue === reportDraft.queue ? "bg-slate-900 text-white border-slate-900" : "bg-slate-50 text-slate-700 border-slate-200"}`);
+    }
+    window.openReportModal = function(id) {
+      const st = stations.find(s => s.id === id); if (!st) return;
+      const ex = reports[id] || {};
+      reportDraft = { stationId: id, stock: ex.stock || "Available", queue: ex.queue || "None", card: ex.card || "Unknown", discount: ex.discount || 0 };
+      document.getElementById("reportStationTitle").textContent = st.name;
+      document.getElementById("reportCard").value = reportDraft.card;
+      document.getElementById("reportDiscount").value = reportDraft.discount || "";
+      syncReportBtns(); openModal("reportModal");
+    };
+    document.querySelectorAll("#reportStockBtns button").forEach(b => b.addEventListener("click", () => { reportDraft.stock = b.dataset.stock; syncReportBtns(); }));
+    document.querySelectorAll("#reportQueueBtns button").forEach(b => b.addEventListener("click", () => { reportDraft.queue = b.dataset.queue; syncReportBtns(); }));
+    document.getElementById("closeReportModal").addEventListener("click", () => closeModal("reportModal"));
+    document.getElementById("btnSaveReport").addEventListener("click", () => {
+      if (!reportDraft.stationId) return;
+      reports[reportDraft.stationId] = { stock: reportDraft.stock, queue: reportDraft.queue, card: document.getElementById("reportCard").value, discount: Math.max(0, Number(document.getElementById("reportDiscount").value) || 0), ts: Date.now() };
+      saveToStorage("lankafuel_reports", reports);
+      closeModal("reportModal"); renderAll(); showToast("Report එක save කළා!");
+    });
+
+    // --- Add Spot Modal ---
+    const btnAddSpot = document.getElementById("btnAddSpot");
+    btnAddSpot.addEventListener("click", () => {
+      addSpotMode = !addSpotMode; pinMode = false;
+      if (addSpotMode) { showToast("Map එකේ අලුත් Shed / EV තැන tap කරන්න."); }
+      btnAddSpot.classList.toggle("ring-4", addSpotMode); btnAddSpot.classList.toggle("ring-rose-400", addSpotMode);
+    });
+    function openAddSpotModal(lat, lng) {
+      addSpotCoords = { lat, lng }; addSpotMode = false;
+      btnAddSpot.classList.remove("ring-4", "ring-rose-400");
+      document.getElementById("addSpotCoordsLabel").textContent = `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+      document.getElementById("addSpotName").value = ""; document.getElementById("addSpotAddress").value = ""; document.getElementById("addSpotMeta").value = "";
+      openModal("addSpotModal");
+    }
+    document.getElementById("closeAddSpotModal").addEventListener("click", () => closeModal("addSpotModal"));
+    document.getElementById("btnRepickOnMap").addEventListener("click", () => { closeModal("addSpotModal"); addSpotMode = true; showToast("Map එකේ වෙන තැනක් tap කරන්න."); });
+    document.getElementById("btnSaveNewSpot").addEventListener("click", () => {
+      if (!addSpotCoords) return;
+      const brand = document.getElementById("addSpotBrand").value;
+      const name = document.getElementById("addSpotName").value.trim() || (brand === "EV Charging" ? "EV Charging Station" : `${brand} Filling Station`);
+      const spot = {
+        id: `user-${Date.now()}`, name, brand, lat: addSpotCoords.lat, lng: addSpotCoords.lng,
+        address: document.getElementById("addSpotAddress").value.trim() || "Sri Lanka (User Added)",
+        hours: "User reported", meta: document.getElementById("addSpotMeta").value.trim(),
+        kind: brand === "EV Charging" ? "ev" : "fuel", userAdded: true
+      };
+      userSpots.unshift(spot); stations.unshift(spot); saveToStorage("lankafuel_user_spots", userSpots);
+      closeModal("addSpotModal"); selectedBrand = brand === "EV Charging" ? "EV Charging" : "All"; renderAll();
+      map.flyTo([spot.lat, spot.lng], 14, { duration: 0.5 });
+      setTimeout(() => { if (markerById[spot.id]) markerById[spot.id].openPopup(); }, 650);
+      showToast(`"${name}" map එකට එක් කළා!`);
+    });
+
+    // --- Event Bindings ---
+    const citySelect = document.getElementById("citySelect");
+    citySelect.innerHTML = CITIES.map((c, i) => `<option value="${i}">${c.name}</option>`).join("");
+    citySelect.addEventListener("change", () => {
+      const c = CITIES[Number(citySelect.value)]; if (!c) return;
+      userLocation = { lat: c.lat, lng: c.lng, label: c.name.replace("🇱🇰 ", "") };
+      document.getElementById("mapLocationLabel").textContent = userLocation.label;
+      updateUserPin(); map.flyTo([c.lat, c.lng], c.zoom, { duration: 0.6 }); renderAll();
+    });
+    document.getElementById("searchInput").addEventListener("input", e => { searchQuery = e.target.value; document.getElementById("listSearchInput").value = searchQuery; renderAll(); });
+    document.getElementById("listSearchInput").addEventListener("input", e => { searchQuery = e.target.value; document.getElementById("searchInput").value = searchQuery; renderAll(); });
+
+    const btnPinMode = document.getElementById("btnPinMode");
+    btnPinMode.addEventListener("click", () => {
+      switchTab("map"); pinMode = !pinMode; addSpotMode = false;
+      btnPinMode.className = pinMode
+        ? "inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-amber-500 text-slate-950 text-xs font-bold transition ring-2 ring-amber-300"
+        : "inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-sky-300 transition";
+      if (pinMode) showToast("Map එකේ ඔබ ඉන්න තැන tap කරන්න.");
+    });
+
+    map.on("click", e => {
+      if (addSpotMode) { openAddSpotModal(e.latlng.lat, e.latlng.lng); return; }
+      if (!pinMode) return;
+      userLocation = { lat: e.latlng.lat, lng: e.latlng.lng, label: "Pinned" };
+      pinMode = false;
+      btnPinMode.className = "inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-sky-300 transition";
+      document.getElementById("mapLocationLabel").textContent = "Pinned";
+      updateUserPin(); renderAll(); showToast("ඔබේ ස්ථානය pin කළා!");
+    });
+
+    function triggerGps() {
+      if (!navigator.geolocation) { showToast("GPS සපයන්නේ නෑ — Pin භාවිතා කරන්න.", true); return; }
+      showToast("GPS ස්ථානය සොයමින්...");
+      navigator.geolocation.getCurrentPosition(pos => {
+        userLocation = { lat: pos.coords.latitude, lng: pos.coords.longitude, label: "My GPS" };
+        document.getElementById("mapLocationLabel").textContent = "My GPS";
+        updateUserPin(); switchTab("map"); map.flyTo([userLocation.lat, userLocation.lng], 14, { duration: 0.6 }); renderAll();
+        showToast("ඔබේ ළඟම sheds පෙන්නුවා!");
+      }, () => showToast("Preview එකේ GPS block — 'Pin' tap කරන්න.", true), { timeout: 7000 });
+    }
+    document.getElementById("btnGps").addEventListener("click", triggerGps);
+    document.getElementById("btnListRefreshGps").addEventListener("click", triggerGps);
+
+    calcFuel.addEventListener("change", renderCalculator);
+    document.getElementById("calcAmount").addEventListener("input", renderCalculator);
+    document.getElementById("modeLitres").addEventListener("click", () => {
+      calcMode = "litres"; document.getElementById("calcAmount").value = 10;
+      document.getElementById("modeLitres").className = "py-2 rounded-lg text-xs font-bold bg-slate-900 text-white shadow transition";
+      document.getElementById("modeBudget").className = "py-2 rounded-lg text-xs font-bold text-slate-700 transition";
+      renderCalculator();
+    });
+    document.getElementById("modeBudget").addEventListener("click", () => {
+      calcMode = "budget"; document.getElementById("calcAmount").value = 5000;
+      document.getElementById("modeBudget").className = "py-2 rounded-lg text-xs font-bold bg-slate-900 text-white shadow transition";
+      document.getElementById("modeLitres").className = "py-2 rounded-lg text-xs font-bold text-slate-700 transition";
+      renderCalculator();
+    });
+
+    document.getElementById("btnApplyJson").addEventListener("click", () => {
+      try {
+        const p = JSON.parse(document.getElementById("jsonPriceInput").value);
+        if (!p.brands || !p.brands["Ceypetco"]) throw new Error("bad");
+        prices = p; saveToStorage("lankafuel_prices", prices); renderAll(); renderPriceView(); showToast("Live prices update වුණා!");
+      } catch (_) { showToast("JSON format වැරදියි.", true); }
+    });
+    document.getElementById("btnResetPrices").addEventListener("click", () => {
+      prices = JSON.parse(JSON.stringify(DEFAULT_PRICES)); saveToStorage("lankafuel_prices", prices); renderAll(); renderPriceView(); showToast("Default Dec 2026 prices සැකසුවා.");
+    });
+
+    ["reportModal", "addSpotModal"].forEach(id => document.getElementById(id).addEventListener("click", e => { if (e.target.id === id) closeModal(id); }));
+    map.on("moveend", () => drawMarkers(lastFilteredList));
+
+    // Auto-fetch latest confirmed prices.json when hosted on GitHub Pages
+    if (location.protocol.startsWith("http")) {
+      fetch("./prices.json?t=" + Date.now())
+        .then(r => r.ok ? r.json() : null)
+        .then(data => {
+          if (data && data.brands && data.brands["Ceypetco"]) {
+            prices = data;
+            saveToStorage("lankafuel_prices", prices);
+            renderAll();
+          }
+        })
+        .catch(() => {});
+    }
+
+    // Register Service Worker if hosted on GitHub Pages HTTPS
+    if ("serviceWorker" in navigator && location.protocol === "https:") {
+      navigator.serviceWorker.register("sw.js").catch(() => {});
+    }
+
+    // Init
+    if (window.lucide) lucide.createIcons();
+    updateUserPin();
+    renderAll();
+  </script>
+</body>
+</html>
