@@ -22,7 +22,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "22"
 
       - name: Setup Java 21
         uses: actions/setup-java@v4
@@ -30,17 +30,114 @@ jobs:
           distribution: "temurin"
           java-version: "21"
 
-      - name: Prepare www folder
+      - name: Prepare www folder and inject AdMob banner script
         run: |
           mkdir -p www
           cp index.html manifest.json sw.js prices.json www/
+          python3 - << 'PY'
+          from pathlib import Path
+          p = Path("www/index.html")
+          html = p.read_text(encoding="utf-8")
+          if "--admob-h" not in html:
+              html = html.replace(
+                  "--safe-b: env(safe-area-inset-bottom, 0px);",
+                  "--safe-b: env(safe-area-inset-bottom, 0px);\n      --admob-h: 0px;",
+                  1,
+              )
+              html = html.replace(
+                  "overscroll-behavior: none;",
+                  "padding-bottom: var(--admob-h);\n      box-sizing: border-box;\n      overscroll-behavior: none;",
+                  1,
+              )
+          if "initAdMobBanner" not in html:
+              admob_js = """
+            <script>
+              (function () {
+                const ADMOB_CONFIG = {
+                  bannerAdId: 'ca-app-pub-3940256099942544/6300978111',
+                  isTesting: true
+                };
+                function setBannerInset(px) {
+                  const h = Math.max(0, Math.round(Number(px) || 0));
+                  document.documentElement.style.setProperty('--admob-h', h + 'px');
+                  if (window.map && typeof window.map.invalidateSize === 'function') {
+                    setTimeout(() => window.map.invalidateSize(), 120);
+                  }
+                }
+                async function initAdMobBanner() {
+                  try {
+                    const cap = window.Capacitor;
+                    if (!cap || typeof cap.isNativePlatform !== 'function' || !cap.isNativePlatform()) return;
+                    const AdMob = cap.Plugins && cap.Plugins.AdMob;
+                    if (!AdMob) return;
+                    if (typeof AdMob.addListener === 'function') {
+                      AdMob.addListener('bannerAdSizeChanged', (info) => {
+                        if (info && info.height) setBannerInset(info.height);
+                      });
+                      AdMob.addListener('bannerAdLoaded', () => {
+                        const cur = parseInt(getComputedStyle(document.documentElement).getPropertyValue('--admob-h'), 10);
+                        if (!cur) setBannerInset(54);
+                      });
+                      AdMob.addListener('bannerAdFailedToLoad', () => setBannerInset(0));
+                    }
+                    await AdMob.initialize({ initializeForTesting: ADMOB_CONFIG.isTesting });
+                    await AdMob.showBanner({
+                      adId: ADMOB_CONFIG.bannerAdId,
+                      adSize: 'BANNER',
+                      position: 'BOTTOM_CENTER',
+                      margin: 0,
+                      isTesting: ADMOB_CONFIG.isTesting
+                    });
+                  } catch (err) {
+                    console.warn('AdMob init skipped:', err);
+                    setBannerInset(0);
+                  }
+                }
+                if (document.readyState === 'loading') {
+                  document.addEventListener('DOMContentLoaded', () => setTimeout(initAdMobBanner, 600));
+                } else {
+                  setTimeout(initAdMobBanner, 600);
+                }
+              })();
+            </script>
+          </body>"""
+              html = html.replace("</body>", admob_js, 1)
+          p.write_text(html, encoding="utf-8")
+          print("Injected AdMob banner into www/index.html")
+          PY
 
-      - name: Initialize Capacitor Android project
+      - name: Initialize Capacitor Android project with AdMob
         run: |
           npm init -y
-          npm install @capacitor/core @capacitor/cli @capacitor/android
+          npm install @capacitor/core@8 @capacitor/cli@8 @capacitor/android@8 @capacitor-community/admob@8
           npx cap init "LankaFuel" "lk.lankafuel.app" --web-dir www
           npx cap add android
+
+      - name: Inject AdMob App ID into Android project (Test ID)
+        run: |
+          python3 - << 'PY'
+          from pathlib import Path
+          ADMOB_APP_ID = "ca-app-pub-3940256099942544~3347511713"
+          strings_path = Path("android/app/src/main/res/values/strings.xml")
+          strings = strings_path.read_text(encoding="utf-8")
+          if 'name="admob_app_id"' not in strings:
+              strings = strings.replace(
+                  "</resources>",
+                  f'    <string name="admob_app_id">{ADMOB_APP_ID}</string>\n</resources>'
+              )
+              strings_path.write_text(strings, encoding="utf-8")
+          manifest_path = Path("android/app/src/main/AndroidManifest.xml")
+          manifest = manifest_path.read_text(encoding="utf-8")
+          if "com.google.android.gms.ads.APPLICATION_ID" not in manifest:
+              meta = (
+                  '        <meta-data\n'
+                  '            android:name="com.google.android.gms.ads.APPLICATION_ID"\n'
+                  '            android:value="@string/admob_app_id" />\n'
+              )
+              manifest = manifest.replace("</application>", meta + "    </application>")
+              manifest_path.write_text(manifest, encoding="utf-8")
+          print("Injected AdMob App ID successfully.")
+          PY
           npx cap sync android
 
       - name: Build Debug APK
