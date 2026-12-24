@@ -44,8 +44,8 @@
       "lk": 285
     }
   },
-  "lastChecked": "2026-12-24 13:35 UTC",
-  "sourcesCheckedCount": 8,
+  "lastChecked": "2026-12-24 22:39 UTC",
+  "sourcesCheckedCount": 9,
   "consensus": {
     "p92": {
       "topValue": 424,
@@ -59,12 +59,12 @@
     },
     "lad": {
       "topValue": 397,
-      "agreeingSources": 4,
+      "agreeingSources": 3,
       "officialMatch": false
     },
     "lsd": {
       "topValue": 543,
-      "agreeingSources": 4,
+      "agreeingSources": 3,
       "officialMatch": false
     },
     "lk": {
